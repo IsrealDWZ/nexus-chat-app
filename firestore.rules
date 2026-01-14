@@ -1,0 +1,135 @@
+/**
+ * # Firestore Security Rules
+ *
+ * ## Core Philosophy
+ * This ruleset enforces a security model that combines strict user-ownership with a flexible, collaborative access pattern. User profiles are private to the owner, while conversations and their messages are accessible only to the participants of that conversation. The default posture is to deny access unless explicitly granted.
+ *
+ * ## Data Structure
+ * The data is organized into two main top-level collections:
+ * 1.  `/users/{userId}`: Stores private user profile data, where `{userId}` is the Firebase Auth UID.
+ * 2.  `/conversations/{conversationId}`: Stores conversation metadata, including a list of participants. Messages for each conversation are stored in a subcollection: `/conversations/{conversationId}/messages/{messageId}`.
+ *
+ * ## Key Security Decisions
+ * - **No User Listing**: To protect user privacy, it is not possible for clients to query or list all user profiles.
+ * - **Owner-Only Profile Access**: A user can only read and write their own profile document.
+ * - **Participant-Based Conversation Access**: Access to a conversation and its messages is granted only if the requesting user's UID is in the `participantIds` array of the conversation document.
+ * - **Immutable Messages**: Once a message is created, it cannot be updated. This is a secure default for chat applications.
+ *
+ * ## Denormalization for Authorization
+ * These rules rely on denormalization for efficient and secure access control, avoiding costly and slow `get()` calls where possible:
+ * - **Path-Based Ownership**: The `/users/{userId}` path directly links a profile to an authenticated user, enabling simple `isOwner()` checks without reading the document.
+ * - **Collaborator List**: Each `/conversations/{conversationId}` document contains a `participantIds` array. This allows security rules to check for membership directly on the document, enabling secure list queries without needing to inspect other collections.
+ *
+ * ## Structural Segregation
+ * The separation of user-private data (`/users`) from shared collaborative data (`/conversations`) into distinct top-level collections provides a clear and secure boundary. This prevents accidental data leakage and simplifies the rules for each collection.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ----------------------------------------------------------------------
+    // Helper Functions
+    // ----------------------------------------------------------------------
+
+    /**
+     * Checks if a user is authenticated.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * Checks if the currently authenticated user is the owner of a resource,
+     * identified by a specific userId.
+     */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    /**
+     * Checks if the currently authenticated user is the owner of an EXISTING resource.
+     * Crucial for secure update and delete operations.
+     */
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
+    }
+
+    /**
+     * Checks if the authenticated user is listed as a participant in a document.
+     * Assumes the document data contains a `participantIds` array.
+     */
+    function isParticipant(docData) {
+      return isSignedIn() && request.auth.uid in docData.participantIds;
+    }
+
+    /**
+     * Checks if the authenticated user is a participant of an EXISTING conversation.
+     * Assumes the document contains a `participantIds` array.
+     */
+    function isExistingParticipant(doc) {
+      return doc != null && isParticipant(doc.data);
+    }
+    
+    /**
+     * Checks if the authenticated user is a participant in a specific conversation
+     * by fetching the parent conversation document. Used for subcollections.
+     */
+    function isConversationParticipant(conversationId) {
+      let conversation = get(/databases/$(database)/documents/conversations/$(conversationId));
+      return conversation != null && isParticipant(conversation.data);
+    }
+
+    // ----------------------------------------------------------------------
+    // Collection Rules
+    // ----------------------------------------------------------------------
+
+    /**
+     * @description Controls access to user profile documents.
+     * @path /users/{userId}
+     * @allow (create, get, update, delete) A signed-in user with UID 'user123' can perform all operations on the document at `/users/user123`.
+     * @deny (list) Any user, signed-in or not, is denied from listing all documents in the `/users` collection.
+     * @deny (get) A signed-in user with UID 'user456' is denied from reading the document at `/users/user123`.
+     * @principle Restricts access to a user's own data tree and enforces relational integrity by ensuring the document's `userId` field matches the path.
+     */
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && request.resource.data.userId == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Controls access to conversation metadata. Access is granted only to users listed in the `participantIds` array.
+     * @path /conversations/{conversationId}
+     * @allow (get, list, update) A user whose UID is in the `participantIds` array of `/conversations/conv123` can read or update it.
+     * @deny (get, list) A user whose UID is NOT in the `participantIds` array of `/conversations/conv123` cannot read it or see it in query results.
+     * @deny (create) A user cannot create a conversation where they are not included in the initial `participantIds` array.
+     * @principle Enforces shared access for a closed set of collaborators using a denormalized list of members (`participantIds`) on the document itself.
+     */
+    match /conversations/{conversationId} {
+      allow get: if isExistingParticipant(resource);
+      allow list: if isParticipant(resource.data);
+      allow create: if isSignedIn() && isParticipant(request.resource.data);
+      allow update: if isExistingParticipant(resource);
+      allow delete: if isExistingParticipant(resource);
+
+      /**
+       * @description Controls access to chat messages within a conversation.
+       * @path /conversations/{conversationId}/messages/{messageId}
+       * @allow (get, list, create) A participant of `/conversations/conv123` can read, list, and create messages in its `messages` subcollection.
+       * @deny (get, list) A non-participant of `/conversations/conv123` cannot read or list any messages.
+       * @deny (update) No user can update a message after it has been created.
+       * @deny (create) A user cannot create a message with a `senderId` that does not match their own UID.
+       * @principle Secures a subcollection by inheriting access control from its parent document, preventing unauthorized access.
+       */
+      match /messages/{messageId} {
+        allow get: if isConversationParticipant(conversationId);
+        allow list: if isConversationParticipant(conversationId);
+        allow create: if isConversationParticipant(conversationId) && request.resource.data.senderId == request.auth.uid && request.resource.data.conversationId == conversationId;
+        allow update: if false;
+        allow delete: if resource != null && isConversationParticipant(conversationId);
+      }
+    }
+  }
+}
