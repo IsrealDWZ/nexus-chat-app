@@ -1,8 +1,9 @@
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper Functions
+    // --- Helper Functions ---
     function isSignedIn() {
       return request.auth != null;
     }
@@ -10,57 +11,76 @@ service cloud.firestore {
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
+    
+    function isGroupMember(groupId) {
+        return isSignedIn() && get(/databases/$(database)/documents/groups/$(groupId)).data.members.hasAny([request.auth.uid]);
+    }
+
+    function isConversationMember(conversationId) {
+        return isSignedIn() && get(/databases/$(database)/documents/conversations/$(conversationId)).data.members.hasAny([request.auth.uid]);
+    }
 
     // --- User Profile Rules ---
     match /users/{userId} {
-      // Any authenticated user can see other users' profiles (for search, etc.)
-      // but only the owner can create, update, or delete their own profile.
-      allow get: if isSignedIn();
-      allow list: if isSignedIn();
-      allow create, update, delete: if isOwner(userId);
+      // Any authenticated user can read profiles.
+      // Only the owner can write to their own profile.
+      allow read: if isSignedIn();
+      allow write: if isOwner(userId);
     }
 
     // --- Group Chat Rules ---
     match /groups/{groupId} {
-      // A user can get, list, create, update, or delete a group if they are a member.
-      allow read, write: if isSignedIn() && request.auth.uid in resource.data.members;
+      // Any authenticated user can create a group.
+      allow create: if isSignedIn();
+      
+      // Only members can read the group data.
+      allow get: if isGroupMember(groupId);
+      
+      // Prevent listing all groups.
+      allow list: if false;
 
+      // Only the owner can update the group (e.g., add/remove members).
+      allow update: if isOwner(resource.data.ownerId);
+
+      // Only the owner can delete the group.
+      allow delete: if isOwner(resource.data.ownerId);
+      
       // Messages subcollection
       match /messages/{messageId} {
-        // A user can read messages if they are a member of the parent group.
-        allow get, list: if isSignedIn() && get(/databases/$(database)/documents/groups/$(groupId)).data.members.hasAny([request.auth.uid]);
+        // Only group members can read messages.
+        allow get, list: if isGroupMember(groupId);
         
-        // A user can create a message if they are a member of the group and the senderId matches their UID.
-        allow create: if isSignedIn() && get(/databases/$(database)/documents/groups/$(groupId)).data.members.hasAny([request.auth.uid]) && request.resource.data.senderId == request.auth.uid;
+        // Only group members can create a message, and the sender must be the authenticated user.
+        allow create: if isGroupMember(groupId) && request.resource.data.senderId == request.auth.uid;
         
-        // Messages are immutable once created.
+        // Messages are immutable.
         allow update: if false;
-
-        // A user can delete a message if they are the sender.
+        
+        // Only the message sender can delete their own message.
         allow delete: if isSignedIn() && resource.data.senderId == request.auth.uid;
       }
     }
 
     // --- Private Conversation Rules ---
     match /conversations/{conversationId} {
-      // A user can interact with a conversation if they are one of the two members.
-      allow read, write: if isSignedIn() && request.auth.uid in resource.data.members;
-
-      // Ensure conversationId is correctly formed
-      allow create: if isSignedIn() && request.auth.uid in request.resource.data.members && conversationId == (request.resource.data.members[0] < request.resource.data.members[1] ? request.resource.data.members[0] + request.resource.data.members[1] : request.resource.data.members[1] + request.resource.data.members[0]);
+      // A user can interact with a conversation if they are a member.
+      allow read, write: if isConversationMember(conversationId);
+      
+      // Prevent listing all conversations.
+      allow list: if false;
 
       // Messages subcollection
       match /messages/{messageId} {
-        // A user can read messages if they are a member of the parent conversation.
-        allow get, list: if isSignedIn() && get(/databases/$(database)/documents/conversations/$(conversationId)).data.members.hasAny([request.auth.uid]);
+        // Only conversation members can read messages.
+        allow get, list: if isConversationMember(conversationId);
         
-        // A user can create a message if they are a member of the conversation and the senderId matches their UID.
-        allow create: if isSignedIn() && get(/databases/$(database)/documents/conversations/$(conversationId)).data.members.hasAny([request.auth.uid]) && request.resource.data.senderId == request.auth.uid;
+        // Only conversation members can create a message, and the sender must be the authenticated user.
+        allow create: if isConversationMember(conversationId) && request.resource.data.senderId == request.auth.uid;
         
-        // Messages are immutable once created.
+        // Messages are immutable.
         allow update: if false;
-
-        // A user can delete a message if they are the sender.
+        
+        // Only the message sender can delete their own message.
         allow delete: if isSignedIn() && resource.data.senderId == request.auth.uid;
       }
     }
