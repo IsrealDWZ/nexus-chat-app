@@ -1,0 +1,234 @@
+{
+  "entities": {
+    "UserProfile": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "UserProfile",
+      "type": "object",
+      "description": "Represents a user's profile within the Nexus Chat application.",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "The Firebase Auth UID associated with this profile."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "The user's display name, visible to other users."
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "URL of the user's profile avatar image.",
+          "format": "uri"
+        },
+        "isOnline": {
+          "type": "boolean",
+          "description": "Indicates whether the user is currently online."
+        },
+        "lastSeen": {
+          "type": "string",
+          "description": "Timestamp of the user's last online activity.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName"
+      ]
+    },
+    "Group": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Group",
+      "type": "object",
+      "description": "Represents a group chat.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The name of the group."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "The UID of the user who created the group."
+        },
+        "members": {
+          "type": "array",
+          "description": "Array of user UIDs who are members of this group.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Timestamp when the group was created.",
+          "format": "date-time"
+        },
+        "photoURL": {
+            "type": "string",
+            "description": "URL of the group's avatar image.",
+            "format": "uri"
+        }
+      },
+      "required": [
+        "name",
+        "ownerId",
+        "members",
+        "createdAt"
+      ]
+    },
+    "GroupMessage": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "GroupMessage",
+      "type": "object",
+      "description": "Represents a message within a group chat.",
+      "properties": {
+        "senderId": {
+          "type": "string",
+          "description": "The UID of the message sender."
+        },
+        "text": {
+          "type": "string",
+          "description": "The text content of the message."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "Timestamp when the message was sent.",
+          "format": "date-time"
+        },
+        "readBy": {
+          "type": "array",
+          "description": "Array of user UIDs who have read the message.",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "senderId",
+        "text",
+        "timestamp"
+      ]
+    },
+    "Conversation": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Conversation",
+      "type": "object",
+      "description": "Represents a private one-on-one conversation between two users.",
+      "properties": {
+        "members": {
+          "type": "array",
+          "description": "Array containing the two user UIDs participating in the conversation.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "lastMessage": {
+          "type": "string",
+          "description": "The content of the most recent message in the conversation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Timestamp of the most recent message.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "members",
+        "updatedAt"
+      ]
+    },
+    "ConversationMessage": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ConversationMessage",
+      "type": "object",
+      "description": "Represents a message within a private one-on-one conversation.",
+      "properties": {
+        "senderId": {
+          "type": "string",
+          "description": "The UID of the message sender."
+        },
+        "text": {
+          "type": "string",
+          "description": "The text content of the message."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "Timestamp when the message was sent.",
+          "format": "date-time"
+        },
+        "readBy": {
+          "type": "array",
+          "description": "Array of user UIDs who have read the message.",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "senderId",
+        "text",
+        "timestamp"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous",
+      "google.com"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "UserProfile",
+          "schema": {
+            "$ref": "#/entities/UserProfile"
+          },
+          "description": "Stores public user profile data, accessible by any authenticated user for features like searching for contacts. The 'userId' parameter corresponds to the Firebase Auth UID."
+        }
+      },
+      {
+        "path": "/groups/{groupId}",
+        "definition": {
+          "entityName": "Group",
+          "schema": {
+            "$ref": "#/entities/Group"
+          },
+          "description": "Stores metadata for group chats, including the member list for access control."
+        }
+      },
+      {
+        "path": "/groups/{groupId}/messages/{messageId}",
+        "definition": {
+          "entityName": "GroupMessage",
+          "schema": {
+            "$ref": "#/entities/GroupMessage"
+          },
+          "description": "Stores messages for a specific group chat. Access is controlled by the parent group's member list."
+        }
+      },
+      {
+        "path": "/conversations/{conversationId}",
+        "definition": {
+          "entityName": "Conversation",
+          "schema": {
+            "$ref": "#/entities/Conversation"
+          },
+          "description": "Stores metadata for private one-on-one conversations. The 'conversationId' is a deterministic ID formed by sorting and concatenating the two participant UIDs, ensuring uniqueness."
+        }
+      },
+      {
+        "path": "/conversations/{conversationId}/messages/{messageId}",
+        "definition": {
+          "entityName": "ConversationMessage",
+          "schema": {
+            "$ref": "#/entities/ConversationMessage"
+          },
+          "description": "Stores messages for a specific private conversation. Access is controlled by the parent conversation's member list."
+        }
+      }
+    ]
+  }
+}

@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { useAuth } from '@/hooks/use-auth';
 import { useCollection } from '@/lib/firebase/hooks/use-collection';
-import { collection, query, where, doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, where, doc, getDoc, setDoc, serverTimestamp, addDoc } from 'firebase/firestore';
 import { firestore } from '@/lib/firebase/client';
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarMenuSkeleton } from '@/components/ui/sidebar';
 import UserAvatar from '@/components/user-avatar';
@@ -12,9 +12,12 @@ import { useToast } from '@/hooks/use-toast';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { ScrollArea } from '../ui/scroll-area';
+import { Checkbox } from '../ui/checkbox';
+import { Label } from '../ui/label';
 
 interface UserListProps {
-  onChatSelect: (id: string, type: 'conversation') => void;
+  onChatSelect: (id: string, type: 'conversation' | 'group') => void;
 }
 
 export default function UserList({ onChatSelect }: UserListProps) {
@@ -22,10 +25,10 @@ export default function UserList({ onChatSelect }: UserListProps) {
   const { toast } = useToast();
   const [isCreatingGroup, setIsCreatingGroup] = useState(false);
   const [groupName, setGroupName] = useState('');
+  const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
 
   const usersQuery = useMemo(() => {
     if (!currentUser) return null;
-    // Query all users except the current user
     return query(collection(firestore, 'users'), where('uid', '!=', currentUser.uid));
   }, [currentUser]);
 
@@ -63,13 +66,19 @@ export default function UserList({ onChatSelect }: UserListProps) {
   const handleCreateGroup = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!groupName.trim() || !currentUser) return;
+    if (selectedMembers.length === 0) {
+      toast({
+        variant: 'destructive',
+        title: 'No members selected',
+        description: 'Please select at least one member for the group.'
+      });
+      return;
+    }
 
-    // This is a simplified group creation. In a real app, you'd have a multi-select for members.
-    // For now, we'll create a group with just the current user.
     const newGroup = {
       name: groupName.trim(),
       ownerId: currentUser.uid,
-      members: [currentUser.uid],
+      members: [currentUser.uid, ...selectedMembers],
       createdAt: serverTimestamp(),
     };
 
@@ -82,6 +91,7 @@ export default function UserList({ onChatSelect }: UserListProps) {
       });
       setIsCreatingGroup(false);
       setGroupName('');
+      setSelectedMembers([]);
       onChatSelect(newGroupRef.id, 'group');
     } catch (error: any) {
        toast({
@@ -90,6 +100,12 @@ export default function UserList({ onChatSelect }: UserListProps) {
             description: error.message
         })
     }
+  };
+  
+  const handleMemberSelection = (uid: string) => {
+    setSelectedMembers(prev => 
+      prev.includes(uid) ? prev.filter(id => id !== uid) : [...prev, uid]
+    );
   };
 
 
@@ -130,7 +146,7 @@ export default function UserList({ onChatSelect }: UserListProps) {
             <DialogHeader>
                 <DialogTitle>Create a new group</DialogTitle>
                 <DialogDescription>
-                    Enter a name for your new group chat. You will be the owner.
+                    Enter a name and select members for your new group.
                 </DialogDescription>
             </DialogHeader>
             <form onSubmit={handleCreateGroup} className="space-y-4">
@@ -139,6 +155,24 @@ export default function UserList({ onChatSelect }: UserListProps) {
                     value={groupName}
                     onChange={(e) => setGroupName(e.target.value)}
                 />
+                <h3 className="text-sm font-medium">Select Members</h3>
+                <ScrollArea className="h-40">
+                  <div className="space-y-2">
+                    {users && users.map(user => (
+                      <div key={user.uid} className="flex items-center space-x-2">
+                        <Checkbox 
+                          id={`member-${user.uid}`}
+                          onCheckedChange={() => handleMemberSelection(user.uid)}
+                          checked={selectedMembers.includes(user.uid)}
+                        />
+                        <Label htmlFor={`member-${user.uid}`} className="w-full flex items-center gap-2 cursor-pointer">
+                           <UserAvatar user={user} className="h-6 w-6" />
+                           {user.displayName}
+                        </Label>
+                      </div>
+                    ))}
+                  </div>
+                </ScrollArea>
                 <Button type="submit" className="w-full" disabled={!groupName.trim()}>Create Group</Button>
             </form>
         </DialogContent>

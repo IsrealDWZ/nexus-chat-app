@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   SidebarProvider,
   Sidebar,
@@ -10,9 +10,10 @@ import {
   SidebarMenu,
   SidebarMenuItem,
   SidebarMenuButton,
+  SidebarInset,
 } from '@/components/ui/sidebar';
 import { signOut } from 'firebase/auth';
-import { auth } from '@/lib/firebase/client';
+import { auth, firestore } from '@/lib/firebase/client';
 import { useAuth } from '@/hooks/use-auth';
 import UserAvatar from '@/components/user-avatar';
 import { LogOut, MessageSquare, Users } from 'lucide-react';
@@ -21,8 +22,25 @@ import { useRouter } from 'next/navigation';
 import ChatList from './chat/chat-list';
 import UserList from './chat/user-list';
 import ChatView from './chat/chat-view';
+import { useCollection } from '@/lib/firebase/hooks/use-collection';
+import { collection, query, where } from 'firebase/firestore';
 
 type ActiveTab = 'chats' | 'contacts';
+
+interface Conversation {
+    id: string;
+    members: string[];
+    lastMessage?: string;
+    updatedAt: any;
+}
+
+interface Group {
+    id: string;
+    name: string;
+    members: string[];
+    createdAt: any;
+    ownerId: string;
+}
 
 export default function ChatLayout() {
   const { user } = useAuth();
@@ -37,19 +55,58 @@ export default function ChatLayout() {
 
   const handleChatSelect = (id: string, type: 'conversation' | 'group') => {
     setActiveChat({ id, type });
-    setActiveTab('chats'); // Switch back to chats tab when a chat is selected
+    if (type === 'group' && activeTab !== 'chats') {
+      setActiveTab('chats');
+    }
   };
   
-  // Find the full chat object to pass to ChatView
-  // This is a bit inefficient and could be optimized.
-  const getActiveChatDetails = () => {
-      if (!activeChat) return null;
-      // This part would require fetching the specific chat object from the collections
-      // For now, we'll pass the ID and type, and the header can fetch details.
-      // A more optimized approach would be to have conversations and groups in a single state array.
-      return { id: activeChat.id, type: activeChat.type };
-  }
-  const activeChatDetails = getActiveChatDetails();
+  // Fetch conversations
+  const conversationsQuery = useMemo(() => {
+    if (!user) return null;
+    return query(
+      collection(firestore, 'conversations'),
+      where('members', 'array-contains', user.uid)
+    );
+  }, [user]);
+  const { data: conversations } = useCollection<Conversation>(conversationsQuery);
+
+  // Fetch groups
+  const groupsQuery = useMemo(() => {
+    if (!user) return null;
+    return query(
+      collection(firestore, 'groups'),
+      where('members', 'array-contains', user.uid)
+    );
+  }, [user]);
+  const { data: groups } = useCollection<Group>(groupsQuery);
+
+
+  const activeChatDetails = useMemo(() => {
+    if (!activeChat) return null;
+
+    if (activeChat.type === 'conversation') {
+        const convo = conversations?.find(c => c.id === activeChat.id);
+        if (!convo) return null;
+        return {
+            id: convo.id,
+            type: 'conversation' as const,
+            members: convo.members,
+            name: '', // Not applicable for conversation
+            ownerId: ''
+        }
+    } else { // group
+        const group = groups?.find(g => g.id === activeChat.id);
+        if (!group) return null;
+        return {
+            id: group.id,
+            type: 'group' as const,
+            members: group.members,
+            name: group.name,
+            ownerId: group.ownerId
+        }
+    }
+
+  }, [activeChat, conversations, groups]);
 
 
   return (
@@ -81,7 +138,7 @@ export default function ChatLayout() {
             </SidebarMenu>
 
              {activeTab === 'chats' ? (
-                <ChatList onChatSelect={handleChatSelect} activeChatId={activeChat?.id} />
+                <ChatList onChatSelect={handleChatSelect} activeChatId={activeChat?.id} conversations={conversations || []} groups={groups || []} />
              ) : (
                 <UserList onChatSelect={handleChatSelect} />
              )}
@@ -96,8 +153,11 @@ export default function ChatLayout() {
       </Sidebar>
       <SidebarInset>
         <ChatView 
-            chatId={activeChat?.id || null} 
-            chatType={activeChat?.type || null}
+            chatId={activeChatDetails?.id || null} 
+            chatType={activeChatDetails?.type || null}
+            chatMembers={activeChatDetails?.members}
+            chatName={activeChatDetails?.name}
+            chatOwnerId={activeChatDetails?.ownerId}
         />
       </SidebarInset>
     </SidebarProvider>

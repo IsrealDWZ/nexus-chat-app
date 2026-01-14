@@ -9,9 +9,10 @@ interface ChatViewProps {
   chatType: 'conversation' | 'group' | null;
   chatMembers?: string[];
   chatName?: string;
+  chatOwnerId?: string;
 }
 
-export default function ChatView({ chatId, chatType, chatMembers, chatName }: ChatViewProps) {
+export default function ChatView({ chatId, chatType, chatMembers, chatName, chatOwnerId }: ChatViewProps) {
     if (!chatId || !chatType) {
         return (
             <div className="flex h-full flex-col">
@@ -29,7 +30,13 @@ export default function ChatView({ chatId, chatType, chatMembers, chatName }: Ch
 
     return (
         <div className="flex h-full flex-col">
-            <ChatHeader type={chatType} chatId={chatId} members={chatMembers} name={chatName} />
+            <ChatHeader 
+                type={chatType} 
+                chatId={chatId} 
+                members={chatMembers} 
+                name={chatName}
+                ownerId={chatOwnerId}
+             />
             <MessageList chatId={chatId} chatType={chatType} />
             <MessageInput chatId={chatId} chatType={chatType} />
         </div>

@@ -12,6 +12,8 @@ import UserAvatar from '@/components/user-avatar';
 interface ChatListProps {
   onChatSelect: (id: string, type: 'conversation' | 'group') => void;
   activeChatId?: string;
+  conversations: Conversation[];
+  groups: Group[];
 }
 
 interface Conversation {
@@ -31,7 +33,7 @@ interface Group {
 const ChatListItem = ({ chat, type, isActive, onSelect, currentUser, otherUser }: any) => {
   const isConversation = type === 'conversation';
   const name = isConversation ? otherUser?.displayName : chat.name;
-  const lastMessage = isConversation ? chat.lastMessage : '...';
+  const lastMessage = isConversation ? chat.lastMessage : `${chat.members.length} members`;
 
   const handleClick = () => {
     onSelect(chat.id, type);
@@ -61,31 +63,19 @@ const ChatListItem = ({ chat, type, isActive, onSelect, currentUser, otherUser }
 };
 
 
-export default function ChatList({ onChatSelect, activeChatId }: ChatListProps) {
-  const { user } = useAuth();
-
-  // Fetch conversations
-  const conversationsQuery = useMemo(() => {
-    if (!user) return null;
-    return query(
-      collection(firestore, 'conversations'),
-      where('members', 'array-contains', user.uid),
-      orderBy('updatedAt', 'desc')
-    );
-  }, [user]);
-  const { data: conversations, isLoading: conversationsLoading } = useCollection<Conversation>(conversationsQuery);
-
-  // Fetch groups
-  const groupsQuery = useMemo(() => {
-    if (!user) return null;
-    return query(
-      collection(firestore, 'groups'),
-      where('members', 'array-contains', user.uid),
-      orderBy('createdAt', 'desc')
-    );
-  }, [user]);
-  const { data: groups, isLoading: groupsLoading } = useCollection<Group>(groupsQuery);
+export default function ChatList({ onChatSelect, activeChatId, conversations, groups }: ChatListProps) {
+  const { user, loading: authLoading } = useAuth();
   
+  const sortedConversations = useMemo(() => {
+    if (!conversations) return [];
+    return [...conversations].sort((a, b) => b.updatedAt?.toMillis() - a.updatedAt?.toMillis());
+  }, [conversations]);
+  
+  const sortedGroups = useMemo(() => {
+      if (!groups) return [];
+      return [...groups].sort((a,b) => b.createdAt?.toMillis() - a.createdAt?.toMillis());
+  }, [groups]);
+
   const otherMemberIds = useMemo(() => {
     if(!conversations || !user) return [];
     return conversations.map(c => c.members.find(m => m !== user.uid)).filter(Boolean) as string[];
@@ -104,7 +94,7 @@ export default function ChatList({ onChatSelect, activeChatId }: ChatListProps) 
   }, [otherUsersData]);
 
 
-  if (conversationsLoading || groupsLoading || usersLoading) {
+  if (authLoading || usersLoading) {
     return (
       <div className="p-2 space-y-2 mt-4">
         <SidebarMenuSkeleton showIcon />
@@ -118,7 +108,7 @@ export default function ChatList({ onChatSelect, activeChatId }: ChatListProps) 
   return (
     <SidebarMenu>
         {/* Render Group Chats */}
-        {groups && groups.map(group => (
+        {sortedGroups && sortedGroups.map(group => (
             <ChatListItem
                 key={group.id}
                 chat={group}
@@ -130,7 +120,7 @@ export default function ChatList({ onChatSelect, activeChatId }: ChatListProps) 
         ))}
 
         {/* Render Private Conversations */}
-        {conversations && conversations.map(convo => {
+        {sortedConversations && sortedConversations.map(convo => {
             const otherUserId = convo.members.find(uid => uid !== user?.uid);
             const otherUser = otherUserId ? otherUsersMap.get(otherUserId) : null;
             return (
