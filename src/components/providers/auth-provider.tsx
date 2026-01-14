@@ -3,7 +3,9 @@
 import React, { createContext, useState, useEffect } from 'react';
 import type { User } from 'firebase/auth';
 import { onAuthStateChanged } from 'firebase/auth';
-import { auth } from '@/lib/firebase/client';
+import { auth, firestore, database } from '@/lib/firebase/client';
+import { doc, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { ref, onValue, set, onDisconnect } from 'firebase/database';
 import { usePathname, useRouter } from 'next/navigation';
 import type { AuthContextType } from '@/hooks/use-auth';
 import { Skeleton } from '../ui/skeleton';
@@ -65,6 +67,68 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       router.push('/');
     }
   }, [user, loading, pathname, router]);
+  
+  useEffect(() => {
+    if (!user) return;
+
+    // --- Presence and Heartbeat Logic ---
+    const userDocRef = doc(firestore, 'users', user.uid);
+    const userStatusDatabaseRef = ref(database, '/status/' + user.uid);
+    const infoConnectedRef = ref(database, '.info/connected');
+
+    let heartbeatInterval: NodeJS.Timeout;
+
+    onValue(infoConnectedRef, (snapshot) => {
+        if (snapshot.val() === false) {
+            // User is not connected.
+            return;
+        }
+
+        // --- Set Online Status and On-Disconnect Handler ---
+        onDisconnect(userStatusDatabaseRef).set({
+            isOnline: false,
+            lastSeen: new Date().toISOString(),
+        }).then(() => {
+            // Set user status to online in both RTDB and Firestore
+            set(userStatusDatabaseRef, {
+                isOnline: true,
+                lastSeen: new Date().toISOString(),
+            });
+            updateDoc(userDocRef, {
+                isOnline: true,
+                lastSeen: serverTimestamp(),
+            });
+        });
+        
+        // --- Heartbeat System ---
+        // Every 30 seconds, update the lastSeen timestamp for the online user.
+        // The onDisconnect handler will take care of marking the user offline if they disconnect.
+        if (heartbeatInterval) clearInterval(heartbeatInterval);
+        heartbeatInterval = setInterval(() => {
+            if (auth.currentUser) { // Check if user is still logged in
+                updateDoc(userDocRef, {
+                    lastSeen: serverTimestamp(),
+                });
+            }
+        }, 30000);
+    });
+
+    return () => {
+        if (heartbeatInterval) clearInterval(heartbeatInterval);
+        // On cleanup (logout), explicitly set offline
+        if(auth.currentUser) {
+            set(userStatusDatabaseRef, {
+                isOnline: false,
+                lastSeen: new Date().toISOString(),
+            });
+             updateDoc(doc(firestore, 'users', auth.currentUser.uid), {
+                isOnline: false,
+                lastSeen: serverTimestamp(),
+            });
+        }
+    };
+  }, [user]);
+
 
   const isPublicRoute = publicRoutes.includes(pathname);
   if (loading || (!user && !isPublicRoute) || (user && isPublicRoute)) {
