@@ -63,11 +63,25 @@ service cloud.firestore {
 
     // --- Private Conversation Rules ---
     match /conversations/{conversationId} {
-      // A user can interact with a conversation if they are a member.
-      allow read, write: if isConversationMember(conversationId);
-      
       // Prevent listing all conversations.
       allow list: if false;
+
+      // Only a member can read the conversation data.
+      allow get: if isConversationMember(conversationId);
+      
+      // Allow creation if the user is authenticated, is a member, and there are only two members.
+      allow create: if isSignedIn() 
+                    && request.auth.uid in request.resource.data.members
+                    && request.resource.data.members.size() == 2;
+      
+      // Allow updates only if the user is a member, members array is unchanged, and only lastMessage/updatedAt fields are being modified.
+      allow update: if isConversationMember(conversationId)
+                    && request.resource.data.members == resource.data.members
+                    && request.resource.keys().hasAll(['lastMessage', 'updatedAt', 'members'])
+                    && !('members' in request.resource.diff(resource).affectedKeys());
+
+      // Do not allow conversations to be deleted.
+      allow delete: if false;
 
       // Messages subcollection
       match /messages/{messageId} {
