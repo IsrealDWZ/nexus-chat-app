@@ -1,0 +1,37 @@
+'use client';
+import { MessageSquare } from 'lucide-react';
+import ChatHeader from './chat-header';
+import MessageInput from './message-input';
+import MessageList from './message-list';
+
+interface ChatViewProps {
+  chatId: string | null;
+  chatType: 'conversation' | 'group' | null;
+  chatMembers?: string[];
+  chatName?: string;
+}
+
+export default function ChatView({ chatId, chatType, chatMembers, chatName }: ChatViewProps) {
+    if (!chatId || !chatType) {
+        return (
+            <div className="flex h-full flex-col">
+                <ChatHeader type="conversation" chatId="" />
+                <main className="flex flex-1 items-center justify-center bg-background/70 text-muted-foreground">
+                    <div className='text-center'>
+                        <MessageSquare className='mx-auto h-12 w-12 text-gray-400' />
+                        <h3 className='mt-2 text-sm font-medium text-foreground'>No chat selected</h3>
+                        <p className='mt-1 text-sm text-muted-foreground'>Select a chat from the sidebar to start messaging.</p>
+                    </div>
+                </main>
+            </div>
+        );
+    }
+
+    return (
+        <div className="flex h-full flex-col">
+            <ChatHeader type={chatType} chatId={chatId} members={chatMembers} name={chatName} />
+            <MessageList chatId={chatId} chatType={chatType} />
+            <MessageInput chatId={chatId} chatType={chatType} />
+        </div>
+    );
+}

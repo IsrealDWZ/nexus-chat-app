@@ -1,17 +1,15 @@
 'use client';
 
+import { useState } from 'react';
 import {
   SidebarProvider,
   Sidebar,
   SidebarHeader,
   SidebarContent,
   SidebarFooter,
-  SidebarTrigger,
   SidebarMenu,
   SidebarMenuItem,
   SidebarMenuButton,
-  SidebarMenuSkeleton,
-  SidebarInset,
 } from '@/components/ui/sidebar';
 import { signOut } from 'firebase/auth';
 import { auth } from '@/lib/firebase/client';
@@ -20,15 +18,39 @@ import UserAvatar from '@/components/user-avatar';
 import { LogOut, MessageSquare, Users } from 'lucide-react';
 import { Button } from './ui/button';
 import { useRouter } from 'next/navigation';
+import ChatList from './chat/chat-list';
+import UserList from './chat/user-list';
+import ChatView from './chat/chat-view';
+
+type ActiveTab = 'chats' | 'contacts';
 
 export default function ChatLayout() {
   const { user } = useAuth();
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState<ActiveTab>('chats');
+  const [activeChat, setActiveChat] = useState<{ id: string; type: 'conversation' | 'group' } | null>(null);
 
   const handleSignOut = async () => {
     await signOut(auth);
     router.push('/login');
   };
+
+  const handleChatSelect = (id: string, type: 'conversation' | 'group') => {
+    setActiveChat({ id, type });
+    setActiveTab('chats'); // Switch back to chats tab when a chat is selected
+  };
+  
+  // Find the full chat object to pass to ChatView
+  // This is a bit inefficient and could be optimized.
+  const getActiveChatDetails = () => {
+      if (!activeChat) return null;
+      // This part would require fetching the specific chat object from the collections
+      // For now, we'll pass the ID and type, and the header can fetch details.
+      // A more optimized approach would be to have conversations and groups in a single state array.
+      return { id: activeChat.id, type: activeChat.type };
+  }
+  const activeChatDetails = getActiveChatDetails();
+
 
   return (
     <SidebarProvider>
@@ -42,28 +64,27 @@ export default function ChatLayout() {
              </div>
           </div>
         </SidebarHeader>
-        <SidebarContent>
-            <SidebarMenu>
+        <SidebarContent className="p-0">
+            <SidebarMenu className="p-2">
                 <SidebarMenuItem>
-                    <SidebarMenuButton isActive>
+                    <SidebarMenuButton isActive={activeTab === 'chats'} onClick={() => setActiveTab('chats')}>
                         <MessageSquare />
                         Chats
                     </SidebarMenuButton>
                 </SidebarMenuItem>
                 <SidebarMenuItem>
-                    <SidebarMenuButton>
+                    <SidebarMenuButton isActive={activeTab === 'contacts'} onClick={() => setActiveTab('contacts')}>
                         <Users />
                         Contacts
                     </SidebarMenuButton>
                 </SidebarMenuItem>
             </SidebarMenu>
 
-             {/* Placeholder for chat list */}
-             <div className="p-2 space-y-2 mt-4">
-                <SidebarMenuSkeleton showIcon />
-                <SidebarMenuSkeleton showIcon />
-                <SidebarMenuSkeleton showIcon />
-             </div>
+             {activeTab === 'chats' ? (
+                <ChatList onChatSelect={handleChatSelect} activeChatId={activeChat?.id} />
+             ) : (
+                <UserList onChatSelect={handleChatSelect} />
+             )}
 
         </SidebarContent>
         <SidebarFooter>
@@ -74,23 +95,10 @@ export default function ChatLayout() {
         </SidebarFooter>
       </Sidebar>
       <SidebarInset>
-        <div className="flex flex-col h-screen">
-            <header className="flex items-center h-16 shrink-0 justify-start p-4 border-b md:justify-between">
-                <div className="flex items-center gap-2 md:hidden">
-                    <SidebarTrigger />
-                </div>
-                 <div className="flex items-center gap-3">
-                    {/* This can be a user profile of the person you are chatting with */}
-                 </div>
-            </header>
-            <main className="flex-1 flex items-center justify-center bg-background/70 text-muted-foreground">
-                <div className='text-center'>
-                    <MessageSquare className='mx-auto h-12 w-12 text-gray-400' />
-                    <h3 className='mt-2 text-sm font-medium text-foreground'>No chat selected</h3>
-                    <p className='mt-1 text-sm text-muted-foreground'>Select a chat from the sidebar to start messaging.</p>
-                </div>
-            </main>
-        </div>
+        <ChatView 
+            chatId={activeChat?.id || null} 
+            chatType={activeChat?.type || null}
+        />
       </SidebarInset>
     </SidebarProvider>
   );
