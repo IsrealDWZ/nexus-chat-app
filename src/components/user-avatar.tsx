@@ -3,12 +3,12 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { PlaceHolderImages } from '@/lib/placeholder-images';
 
 interface UserAvatarProps {
-  user: User;
+  user: Partial<User>;
   className?: string;
 }
 
 export default function UserAvatar({ user, className }: UserAvatarProps) {
-  const getInitials = (name: string | null) => {
+  const getInitials = (name: string | null | undefined) => {
     if (!name) return 'U';
     const names = name.split(' ');
     const initials = names.map(n => n[0]).join('');
@@ -25,7 +25,7 @@ export default function UserAvatar({ user, className }: UserAvatarProps) {
         <AvatarImage src={avatarUrl} alt={user.displayName || 'User'} data-ai-hint={avatarHint} />
         <AvatarFallback>{getInitials(user.displayName)}</AvatarFallback>
       </Avatar>
-      {/* Real-time Presence Indicator */}
+      {/* Real-time Presence Indicator - Note: this won't reflect the user's actual status prop for now */}
       <span className="absolute bottom-0 right-0 block h-2.5 w-2.5 rounded-full bg-green-500 ring-2 ring-background" />
     </div>
   );

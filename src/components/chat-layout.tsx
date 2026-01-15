@@ -15,13 +15,15 @@ import {
 import { signOut } from 'firebase/auth';
 import { useAuth, useFirestore, useUser, useCollection, useMemoFirebase } from '@/firebase';
 import UserAvatar from '@/components/user-avatar';
-import { LogOut, MessageSquare, Users } from 'lucide-react';
+import { LogOut, MessageSquare, Users, Settings } from 'lucide-react';
 import { Button } from './ui/button';
 import { useRouter } from 'next/navigation';
 import ChatList from './chat/chat-list';
 import UserList from './chat/user-list';
 import ChatView from './chat/chat-view';
 import { collection, query, where } from 'firebase/firestore';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu';
+import ProfileDialog from './chat/profile-dialog';
 
 type ActiveTab = 'chats' | 'contacts';
 
@@ -48,6 +50,7 @@ export default function ChatLayout() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<ActiveTab>('chats');
   const [activeChat, setActiveChat] = useState<{ id: string; type: 'conversation' | 'group' } | null>(null);
+  const [isProfileDialogOpen, setIsProfileDialogOpen] = useState(false);
 
   const handleSignOut = async () => {
     await signOut(auth);
@@ -114,13 +117,27 @@ export default function ChatLayout() {
     <SidebarProvider>
       <Sidebar>
         <SidebarHeader>
-          <div className="flex items-center gap-3">
-             {user && <UserAvatar user={user} />}
-             <div className="flex flex-col overflow-hidden">
-                <span className="font-semibold text-sm truncate">{user?.displayName ?? 'User'}</span>
-                <span className="text-xs text-muted-foreground truncate">{user?.email}</span>
-             </div>
-          </div>
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" className="flex h-auto w-full items-center justify-start gap-3 p-0 hover:bg-transparent focus-visible:ring-0 focus-visible:ring-offset-0">
+                        {user && <UserAvatar user={user} />}
+                        <div className="flex flex-col items-start overflow-hidden">
+                            <span className="font-semibold text-sm truncate">{user?.displayName ?? 'User'}</span>
+                            <span className="text-xs text-muted-foreground truncate">{user?.email}</span>
+                        </div>
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-[var(--sidebar-width)]">
+                    <DropdownMenuItem onClick={() => setIsProfileDialogOpen(true)}>
+                        <Settings className="mr-2" />
+                        <span>Profile Settings</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={handleSignOut} className="text-destructive">
+                        <LogOut className="mr-2" />
+                        <span>Sign Out</span>
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
         </SidebarHeader>
         <SidebarContent className="p-0">
             <SidebarMenu className="p-2">
@@ -162,6 +179,7 @@ export default function ChatLayout() {
             isArchived={activeChatDetails?.isArchived}
         />
       </SidebarInset>
+      <ProfileDialog isOpen={isProfileDialogOpen} onOpenChange={setIsProfileDialogOpen} />
     </SidebarProvider>
   );
 }
