@@ -29,9 +29,9 @@ export default function UserList({ onChatSelect }: UserListProps) {
   const [searchQuery, setSearchQuery] = useState('');
 
   const usersQuery = useMemoFirebase(() => {
-    if (!currentUser || !firestore) return null;
+    if (!currentUser?.uid || !firestore) return null;
     return query(collection(firestore, 'users'), where('uid', '!=', currentUser.uid));
-  }, [currentUser, firestore]);
+  }, [currentUser?.uid, firestore]);
 
   const { data: users, isLoading } = useCollection<User>(usersQuery);
 
