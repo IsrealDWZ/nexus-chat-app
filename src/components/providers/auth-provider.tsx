@@ -72,8 +72,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!user || !firestore) return;
 
-    // --- Purely Client-Side Presence Management ---
-    const userDocRef = doc(firestore, 'users', user.uid);
+    // Capture the UID for the cleanup function to use.
+    const userUid = user.uid;
+    const userDocRef = doc(firestore, 'users', userUid);
 
     // Set user online on login
     setDoc(userDocRef, {
@@ -83,8 +84,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // Set user offline on closing the tab/browser
     const handleBeforeUnload = () => {
-      // Note: This is a synchronous operation. We can't use async/await.
-      // Firestore's offline capabilities will queue this write.
       if (auth.currentUser) {
         setDoc(doc(firestore, 'users', auth.currentUser.uid), {
             isOnline: false,
@@ -95,16 +94,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     
     window.addEventListener('beforeunload', handleBeforeUnload);
 
-    // This cleanup function will run on component unmount (e.g., user logs out)
+    // This cleanup function will run when the user logs out or the component unmounts.
     return () => {
         window.removeEventListener('beforeunload', handleBeforeUnload);
-        // Set user offline on explicit logout
-        if (auth.currentUser) {
-             setDoc(userDocRef, {
-                isOnline: false,
-                lastSeen: serverTimestamp(),
-            }, { merge: true });
-        }
+        
+        // Use the captured UID to ensure the correct user is marked as offline.
+        const offlineUserDocRef = doc(firestore, 'users', userUid);
+        setDoc(offlineUserDocRef, {
+            isOnline: false,
+            lastSeen: serverTimestamp(),
+        }, { merge: true });
     };
   }, [user, auth, firestore]);
 
