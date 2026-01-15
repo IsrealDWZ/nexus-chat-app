@@ -7,10 +7,6 @@ service cloud.firestore {
     function isSignedIn() {
       return request.auth != null;
     }
-
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
-    }
     
     function isGroupMember(groupId) {
       return isSignedIn() && get(/databases/$(database)/documents/groups/$(groupId)).data.members.hasAny([request.auth.uid]);
@@ -28,20 +24,28 @@ service cloud.firestore {
     // --- User Profile Rules ---
     match /users/{userId} {
       allow read: if isSignedIn();
-      allow write: if isOwner(userId);
+      allow write: if isSignedIn() && request.auth.uid == userId;
+    }
+    
+    // --- Collection Group Query Rules ---
+    // These rules allow users to query for the groups and conversations they are members of.
+    match /{path=**}/groups/{groupId} {
+       allow list: if isSignedIn() && request.query.where.members['array-contains'] == request.auth.uid;
+    }
+
+    match /{path=**}/conversations/{conversationId} {
+        allow list: if isSignedIn() && request.query.where.members['array-contains'] == request.auth.uid;
     }
 
     // --- Group Chat Rules ---
     match /groups/{groupId} {
       allow create: if isSignedIn();
       allow get: if isGroupMember(groupId);
-      // Allow a user to query for groups they are a member of.
-      allow list: if isSignedIn() && request.query.where.members['array-contains'] == request.auth.uid;
         
       // --- Group Update Logic ---
       allow update: if 
         // Case 1: Owner is archiving the group.
-        (isOwner(resource.data.ownerId) && request.resource.data.archived == true 
+        (isSignedIn() && resource.data.ownerId == request.auth.uid && request.resource.data.archived == true 
           && request.resource.data.archivedBy == request.auth.uid
           && request.resource.data.archivedAt == request.time
           // Ensure no other fields are being changed during archival
@@ -49,7 +53,7 @@ service cloud.firestore {
         ) 
         || 
         // Case 2: Owner is updating members of an ACTIVE group.
-        (isOwner(resource.data.ownerId) && isGroupActive(groupId)
+        (isSignedIn() && resource.data.ownerId == request.auth.uid && isGroupActive(groupId)
           // Ensure only 'members' field is being changed
           && request.resource.diff(resource).affectedKeys().hasOnly(['members'])
         );
@@ -79,8 +83,6 @@ service cloud.firestore {
 
     // --- Private Conversation Rules ---
     match /conversations/{conversationId} {
-      // Allow a user to query for conversations they are a member of.
-      allow list: if isSignedIn() && request.query.where.members['array-contains'] == request.auth.uid;
       allow get: if isConversationMember(conversationId);
       
       allow create: if isSignedIn() 
