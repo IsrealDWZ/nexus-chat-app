@@ -30,10 +30,10 @@ service cloud.firestore {
     // --- Group Chat Rules ---
     match /groups/{groupId} {
       allow create: if isSignedIn();
-      allow get: if isGroupMember(groupId);
       
-      // Allow list (query) only if filtering for the user's groups.
-      allow list: if isSignedIn() && request.query.where.members.includes(request.auth.uid);
+      // A user can read a group document (get or list) if they are a member.
+      // For lists, the client query MUST include a `where('members', 'array-contains', uid)` clause.
+      allow read: if isGroupMember(groupId);
         
       // --- Group Update Logic ---
       allow update: if 
@@ -76,11 +76,10 @@ service cloud.firestore {
 
     // --- Private Conversation Rules ---
     match /conversations/{conversationId} {
-      allow get: if isConversationMember(conversationId);
+      // A user can read a conversation (get or list) if they are a member.
+      // For lists, the client query MUST include a `where('members', 'array-contains', uid)` clause.
+      allow read: if isConversationMember(conversationId);
       
-      // Allow list (query) only if filtering for the user's conversations.
-      allow list: if isSignedIn() && request.query.where.members.includes(request.auth.uid);
-
       allow create: if isSignedIn() 
                     && request.auth.uid in request.resource.data.members
                     && request.resource.data.members.size() == 2;
