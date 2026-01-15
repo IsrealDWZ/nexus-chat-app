@@ -1,9 +1,17 @@
-import type { User } from 'firebase/auth';
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { PlaceHolderImages } from '@/lib/placeholder-images';
 
+// Extend the User type to include our custom isOnline property
+interface CustomUser {
+  uid: string;
+  displayName?: string | null;
+  photoURL?: string | null;
+  email?: string | null;
+  isOnline?: boolean;
+}
+
 interface UserAvatarProps {
-  user: Partial<User>;
+  user: Partial<CustomUser>;
   className?: string;
 }
 
@@ -25,8 +33,9 @@ export default function UserAvatar({ user, className }: UserAvatarProps) {
         <AvatarImage src={avatarUrl} alt={user.displayName || 'User'} data-ai-hint={avatarHint} />
         <AvatarFallback>{getInitials(user.displayName)}</AvatarFallback>
       </Avatar>
-      {/* Real-time Presence Indicator - Note: this won't reflect the user's actual status prop for now */}
-      <span className="absolute bottom-0 right-0 block h-2.5 w-2.5 rounded-full bg-green-500 ring-2 ring-background" />
+      {user.isOnline && (
+        <span className="absolute bottom-0 right-0 block h-2.5 w-2.5 rounded-full bg-green-500 ring-2 ring-background" />
+      )}
     </div>
   );
 }
