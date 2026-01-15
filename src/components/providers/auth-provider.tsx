@@ -4,7 +4,7 @@ import React, { createContext, useState, useEffect } from 'react';
 import type { User } from 'firebase/auth';
 import { onAuthStateChanged } from 'firebase/auth';
 import { useAuth, useFirestore } from '@/firebase';
-import { doc, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { getDatabase, ref, onValue, set, onDisconnect } from 'firebase/database';
 import { usePathname, useRouter } from 'next/navigation';
 import type { AuthContextType } from '@/hooks/use-auth';
@@ -97,10 +97,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 isOnline: true,
                 lastSeen: new Date().toISOString(),
             });
-            updateDoc(userDocRef, {
+            // Use setDoc with merge to create the doc if it doesn't exist, or update if it does.
+            setDoc(userDocRef, {
                 isOnline: true,
                 lastSeen: serverTimestamp(),
-            });
+            }, { merge: true });
         });
         
         // --- Heartbeat System ---
@@ -109,9 +110,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (heartbeatInterval) clearInterval(heartbeatInterval);
         heartbeatInterval = setInterval(() => {
             if (auth.currentUser) { // Check if user is still logged in
-                updateDoc(userDocRef, {
+                // Use setDoc with merge to prevent errors if the document is deleted.
+                setDoc(userDocRef, {
                     lastSeen: serverTimestamp(),
-                });
+                }, { merge: true });
             }
         }, 30000);
     });
@@ -124,10 +126,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 isOnline: false,
                 lastSeen: new Date().toISOString(),
             });
-             updateDoc(doc(firestore, 'users', auth.currentUser.uid), {
+             setDoc(doc(firestore, 'users', auth.currentUser.uid), {
                 isOnline: false,
                 lastSeen: serverTimestamp(),
-            });
+            }, { merge: true });
         }
     };
   }, [user, auth, firestore]);
