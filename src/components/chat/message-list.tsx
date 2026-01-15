@@ -2,12 +2,17 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { useCollection } from '@/lib/firebase/hooks/use-collection';
-import { collection, orderBy, query, doc, updateDoc, arrayUnion } from 'firebase/firestore';
+import { collection, orderBy, query, doc, updateDoc, arrayUnion, serverTimestamp } from 'firebase/firestore';
 import { firestore } from '@/lib/firebase/client';
 import { cn } from '@/lib/utils';
 import UserAvatar from '@/components/user-avatar';
 import { Skeleton } from '../ui/skeleton';
 import { format } from 'date-fns';
+import { Button } from '../ui/button';
+import { Trash2 } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '../ui/alert-dialog';
+
 
 interface Message {
   id: string;
@@ -15,6 +20,7 @@ interface Message {
   text: string;
   timestamp: any;
   readBy: string[];
+  deleted?: boolean;
 }
 
 interface MessageListProps {
@@ -22,12 +28,49 @@ interface MessageListProps {
   chatType: 'conversation' | 'group';
 }
 
-function MessageBubble({ message, isOwnMessage, sender }: any) {
+function MessageBubble({ message, isOwnMessage, sender, chatType, chatId }: any) {
+    const { user } = useAuth();
+    const { toast } = useToast();
     const timestamp = message.timestamp?.toDate();
     const formattedTime = timestamp ? format(timestamp, 'p') : 'Sending...';
+
+    const handleDeleteMessage = async () => {
+      if (!user || message.senderId !== user.uid) return;
+
+      const messageRef = doc(firestore, `${chatType}s/${chatId}/messages`, message.id);
+      try {
+        await updateDoc(messageRef, {
+          text: '',
+          deleted: true,
+          deletedBy: user.uid,
+          deletedAt: serverTimestamp(),
+        });
+      } catch (error: any) {
+        toast({
+            variant: 'destructive',
+            title: 'Error deleting message',
+            description: error.message
+        });
+      }
+    };
   
+    if (message.deleted) {
+      return (
+         <div className={cn('flex items-end gap-2', isOwnMessage ? 'justify-end' : 'justify-start')}>
+            <div
+              className={cn(
+                'max-w-xs rounded-lg p-3 md:max-w-md italic',
+                 'rounded-bl-none bg-card text-muted-foreground'
+              )}
+            >
+              <p className="text-sm">This message was deleted</p>
+            </div>
+        </div>
+      )
+    }
+
     return (
-      <div className={cn('flex items-end gap-2', isOwnMessage ? 'justify-end' : 'justify-start')}>
+      <div className={cn('group flex items-end gap-2', isOwnMessage ? 'justify-end' : 'justify-start')}>
         {!isOwnMessage && sender && (
           <UserAvatar user={sender} className="h-8 w-8" />
         )}
@@ -44,6 +87,27 @@ function MessageBubble({ message, isOwnMessage, sender }: any) {
             {formattedTime}
           </p>
         </div>
+         {isOwnMessage && (
+            <AlertDialog>
+                <AlertDialogTrigger asChild>
+                    <Button variant="ghost" size="icon" className="h-6 w-6 opacity-0 group-hover:opacity-100">
+                        <Trash2 className="h-4 w-4" />
+                    </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Delete this message?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            This action cannot be undone. The message will be removed for everyone.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={handleDeleteMessage} className="bg-destructive hover:bg-destructive/90">Delete</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+        )}
       </div>
     );
 }
@@ -77,7 +141,6 @@ export default function MessageList({ chatId, chatType }: MessageListProps) {
     return new Map(senders.map(s => [s.uid, s]));
   }, [senders]);
 
-  // Effect for marking messages as read
   useEffect(() => {
     if (!messages || !currentUser) return;
 
@@ -95,8 +158,6 @@ export default function MessageList({ chatId, chatType }: MessageListProps) {
     });
   }, [messages, currentUser, chatId, chatType]);
 
-
-  // Effect for scrolling to bottom
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
@@ -120,6 +181,8 @@ export default function MessageList({ chatId, chatType }: MessageListProps) {
             message={message}
             isOwnMessage={message.senderId === currentUser?.uid}
             sender={sendersMap.get(message.senderId)}
+            chatType={chatType}
+            chatId={chatId}
           />
         ))}
       </div>

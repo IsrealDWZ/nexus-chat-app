@@ -10,9 +10,10 @@ interface ChatViewProps {
   chatMembers?: string[];
   chatName?: string;
   chatOwnerId?: string;
+  isArchived?: boolean;
 }
 
-export default function ChatView({ chatId, chatType, chatMembers, chatName, chatOwnerId }: ChatViewProps) {
+export default function ChatView({ chatId, chatType, chatMembers, chatName, chatOwnerId, isArchived }: ChatViewProps) {
     if (!chatId || !chatType) {
         return (
             <div className="flex h-full flex-col">
@@ -36,9 +37,10 @@ export default function ChatView({ chatId, chatType, chatMembers, chatName, chat
                 members={chatMembers} 
                 name={chatName}
                 ownerId={chatOwnerId}
+                isArchived={isArchived}
              />
             <MessageList chatId={chatId} chatType={chatType} />
-            <MessageInput chatId={chatId} chatType={chatType} />
+            <MessageInput chatId={chatId} chatType={chatType} disabled={isArchived} />
         </div>
     );
 }

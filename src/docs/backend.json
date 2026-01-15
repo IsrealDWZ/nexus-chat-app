@@ -64,6 +64,19 @@
             "type": "string",
             "description": "URL of the group's avatar image.",
             "format": "uri"
+        },
+        "archived": {
+            "type": "boolean",
+            "description": "Indicates if the group is archived."
+        },
+        "archivedAt": {
+            "type": "string",
+            "description": "Timestamp when the group was archived.",
+            "format": "date-time"
+        },
+        "archivedBy": {
+            "type": "string",
+            "description": "The UID of the user who archived the group."
         }
       },
       "required": [
@@ -98,6 +111,19 @@
           "items": {
             "type": "string"
           }
+        },
+        "deleted": {
+            "type": "boolean",
+            "description": "Indicates if the message is deleted."
+        },
+        "deletedAt": {
+            "type": "string",
+            "description": "Timestamp when the message was deleted.",
+            "format": "date-time"
+        },
+        "deletedBy": {
+            "type": "string",
+            "description": "The UID of the user who deleted the message."
         }
       },
       "required": [
@@ -161,6 +187,19 @@
           "items": {
             "type": "string"
           }
+        },
+        "deleted": {
+            "type": "boolean",
+            "description": "Indicates if the message is deleted."
+        },
+        "deletedAt": {
+            "type": "string",
+            "description": "Timestamp when the message was deleted.",
+            "format": "date-time"
+        },
+        "deletedBy": {
+            "type": "string",
+            "description": "The UID of the user who deleted the message."
         }
       },
       "required": [

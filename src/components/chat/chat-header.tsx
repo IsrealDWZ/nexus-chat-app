@@ -4,16 +4,17 @@ import { useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { useAuth } from '@/hooks/use-auth';
 import { useCollection } from '@/lib/firebase/hooks/use-collection';
-import { collection, query, where, doc, updateDoc, arrayRemove, arrayUnion } from 'firebase/firestore';
+import { collection, query, where, doc, updateDoc, arrayRemove, serverTimestamp } from 'firebase/firestore';
 import { firestore } from '@/lib/firebase/client';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import UserAvatar from '@/components/user-avatar';
 import { Skeleton } from '../ui/skeleton';
 import { Button } from '../ui/button';
-import { MoreVertical, UserPlus, LogOut } from 'lucide-react';
+import { MoreVertical, UserPlus, LogOut, Archive, Trash2 } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from '../ui/dropdown-menu';
 import ManageMembersDialog from './manage-members-dialog';
 import { useToast } from '@/hooks/use-toast';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '../ui/alert-dialog';
 
 interface ChatHeaderProps {
   type: 'conversation' | 'group';
@@ -21,9 +22,10 @@ interface ChatHeaderProps {
   members?: string[];
   name?: string;
   ownerId?: string;
+  isArchived?: boolean;
 }
 
-export default function ChatHeader({ type, chatId, members, name, ownerId }: ChatHeaderProps) {
+export default function ChatHeader({ type, chatId, members, name, ownerId, isArchived }: ChatHeaderProps) {
   const { user: currentUser } = useAuth();
   const { toast } = useToast();
   const [isManageMembersOpen, setIsManageMembersOpen] = useState(false);
@@ -57,13 +59,34 @@ export default function ChatHeader({ type, chatId, members, name, ownerId }: Cha
             title: 'Success',
             description: `You have left the group "${name}".`
         });
-        // Optional: Add logic to redirect the user away from the chat
     } catch (error: any) {
         toast({
             variant: 'destructive',
             title: 'Error leaving group',
             description: error.message
         });
+    }
+  };
+
+  const handleArchiveGroup = async () => {
+    if (!currentUser || !isGroupOwner) return;
+    const groupRef = doc(firestore, 'groups', chatId);
+    try {
+      await updateDoc(groupRef, {
+        archived: true,
+        archivedAt: serverTimestamp(),
+        archivedBy: currentUser.uid,
+      });
+      toast({
+        title: 'Group Archived',
+        description: `The group "${name}" has been archived and is now read-only.`,
+      });
+    } catch (error: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Error archiving group',
+        description: error.message,
+      });
     }
   };
 
@@ -111,14 +134,14 @@ export default function ChatHeader({ type, chatId, members, name, ownerId }: Cha
                         <span className="text-xl font-bold">#</span>
                     </div>
                      <div className="flex flex-col">
-                        <span className="font-semibold">{name}</span>
+                        <span className="font-semibold">{name}{isArchived && ' (Archived)'}</span>
                         <span className="text-xs text-muted-foreground">{members?.length} members</span>
                     </div>
                 </>
             )}
         </div>
 
-        {type === 'group' && (
+        {type === 'group' && !isArchived && (
             <>
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -129,10 +152,33 @@ export default function ChatHeader({ type, chatId, members, name, ownerId }: Cha
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                         {isGroupOwner && (
+                          <>
                             <DropdownMenuItem onClick={() => setIsManageMembersOpen(true)}>
                                 <UserPlus className="mr-2 h-4 w-4" />
                                 <span>Manage Members</span>
                             </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                             <AlertDialog>
+                                <AlertDialogTrigger asChild>
+                                    <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="text-destructive">
+                                        <Archive className="mr-2 h-4 w-4" />
+                                        <span>Archive Group</span>
+                                    </DropdownMenuItem>
+                                </AlertDialogTrigger>
+                                <AlertDialogContent>
+                                    <AlertDialogHeader>
+                                        <AlertDialogTitle>Are you sure you want to archive this group?</AlertDialogTitle>
+                                        <AlertDialogDescription>
+                                            Archiving a group is permanent. Members will no longer be able to send messages or be added/removed.
+                                        </AlertDialogDescription>
+                                    </AlertDialogHeader>
+                                    <AlertDialogFooter>
+                                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                        <AlertDialogAction onClick={handleArchiveGroup} className="bg-destructive hover:bg-destructive/90">Archive</AlertDialogAction>
+                                    </AlertDialogFooter>
+                                </AlertDialogContent>
+                            </AlertDialog>
+                          </>
                         )}
                         <DropdownMenuItem onClick={handleLeaveGroup} className="text-destructive">
                             <LogOut className="mr-2 h-4 w-4" />

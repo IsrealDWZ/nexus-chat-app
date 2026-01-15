@@ -40,6 +40,7 @@ interface Group {
     members: string[];
     createdAt: any;
     ownerId: string;
+    archived?: boolean;
 }
 
 export default function ChatLayout() {
@@ -60,7 +61,6 @@ export default function ChatLayout() {
     }
   };
   
-  // Fetch conversations
   const conversationsQuery = useMemo(() => {
     if (!user) return null;
     return query(
@@ -70,7 +70,6 @@ export default function ChatLayout() {
   }, [user]);
   const { data: conversations } = useCollection<Conversation>(conversationsQuery);
 
-  // Fetch groups
   const groupsQuery = useMemo(() => {
     if (!user) return null;
     return query(
@@ -91,10 +90,11 @@ export default function ChatLayout() {
             id: convo.id,
             type: 'conversation' as const,
             members: convo.members,
-            name: '', // Not applicable for conversation
-            ownerId: ''
+            name: '',
+            ownerId: '',
+            isArchived: false,
         }
-    } else { // group
+    } else { 
         const group = groups?.find(g => g.id === activeChat.id);
         if (!group) return null;
         return {
@@ -102,7 +102,8 @@ export default function ChatLayout() {
             type: 'group' as const,
             members: group.members,
             name: group.name,
-            ownerId: group.ownerId
+            ownerId: group.ownerId,
+            isArchived: group.archived || false,
         }
     }
 
@@ -158,6 +159,7 @@ export default function ChatLayout() {
             chatMembers={activeChatDetails?.members}
             chatName={activeChatDetails?.name}
             chatOwnerId={activeChatDetails?.ownerId}
+            isArchived={activeChatDetails?.isArchived}
         />
       </SidebarInset>
     </SidebarProvider>
