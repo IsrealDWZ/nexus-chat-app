@@ -66,7 +66,7 @@ export default function MessageInput({ chatId, chatType, disabled }: MessageInpu
           onChange={(e) => setMessage(e.target.value)}
           className="flex-1"
           autoComplete="off"
-          disabled={disabled || !message.trim()}
+          disabled={disabled}
         />
         <Button type="submit" size="icon" disabled={disabled || !message.trim()}>
           <SendHorizonal />
