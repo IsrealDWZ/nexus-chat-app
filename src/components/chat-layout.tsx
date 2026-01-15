@@ -128,7 +128,7 @@ export default function ChatLayout() {
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="w-[var(--sidebar-width)]">
-                    <DropdownMenuItem onSelect={(e) => e.preventDefault()} onClick={() => setIsProfileDialogOpen(true)}>
+                    <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setIsProfileDialogOpen(true); }}>
                         <Settings className="mr-2" />
                         <span>Profile Settings</span>
                     </DropdownMenuItem>
