@@ -117,27 +117,18 @@ export default function ChatLayout() {
     <SidebarProvider>
       <Sidebar>
         <SidebarHeader>
-            <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" className="flex h-auto w-full items-center justify-start gap-3 p-0 hover:bg-transparent focus-visible:ring-0 focus-visible:ring-offset-0">
-                        {user && <UserAvatar user={user} />}
-                        <div className="flex flex-col items-start overflow-hidden">
-                            <span className="font-semibold text-sm truncate">{user?.displayName ?? 'User'}</span>
-                            <span className="text-xs text-muted-foreground truncate">{user?.email}</span>
-                        </div>
-                    </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-[var(--sidebar-width)]">
-                    <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setIsProfileDialogOpen(true); }}>
-                        <Settings className="mr-2" />
-                        <span>Profile Settings</span>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={handleSignOut} className="text-destructive">
-                        <LogOut className="mr-2" />
-                        <span>Sign Out</span>
-                    </DropdownMenuItem>
-                </DropdownMenuContent>
-            </DropdownMenu>
+            <div className="flex w-full items-center justify-between">
+                <div className="flex items-center gap-3 overflow-hidden">
+                    {user && <UserAvatar user={user} />}
+                    <div className="flex flex-col overflow-hidden">
+                        <span className="font-semibold text-sm truncate">{user?.displayName ?? 'User'}</span>
+                        <span className="text-xs text-muted-foreground truncate">{user?.email}</span>
+                    </div>
+                </div>
+                 <Button variant="ghost" size="icon" onClick={() => setIsProfileDialogOpen(true)} className="h-8 w-8">
+                    <Settings size={16} />
+                </Button>
+            </div>
         </SidebarHeader>
         <SidebarContent className="p-0">
             <SidebarMenu className="p-2">
