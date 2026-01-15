@@ -8,7 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import UserAvatar from '@/components/user-avatar';
-import { useCollection, useFirestore } from '@/firebase';
+import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
 import { collection, query, doc, runTransaction } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 
@@ -23,7 +23,7 @@ export default function ManageMembersDialog({ isOpen, onOpenChange, groupId, cur
     const { toast } = useToast();
     const firestore = useFirestore();
     
-    const allUsersQuery = useMemo(() => query(collection(firestore, 'users')), [firestore]);
+    const allUsersQuery = useMemoFirebase(() => query(collection(firestore, 'users')), [firestore]);
     const { data: allUsers, isLoading: usersLoading } = useCollection<User>(allUsersQuery);
 
     const [selectedMembers, setSelectedMembers] = useState<string[]>(currentMembers);
