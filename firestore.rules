@@ -8,10 +8,6 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
-    }
-    
     function isGroupMember(groupId) {
         return isSignedIn() && get(/databases/$(database)/documents/groups/$(groupId)).data.members.hasAny([request.auth.uid]);
     }
@@ -25,7 +21,7 @@ service cloud.firestore {
       // Any authenticated user can read profiles.
       // Only the owner can write to their own profile.
       allow read: if isSignedIn();
-      allow write: if isOwner(userId);
+      allow write: if isSignedIn() && request.auth.uid == userId;
     }
 
     // --- Group Chat Rules ---
@@ -33,22 +29,19 @@ service cloud.firestore {
       // Any authenticated user can create a group.
       allow create: if isSignedIn();
       
-      // Only members can read the group data.
-      allow get: if isGroupMember(groupId);
-      
-      // Prevent listing all groups.
-      allow list: if false;
+      // Members can read the group and list their own groups.
+      allow read: if isGroupMember(groupId);
 
       // Only the owner can update the group (e.g., add/remove members).
-      allow update: if isOwner(resource.data.ownerId);
+      allow update: if isSignedIn() && resource.data.ownerId == request.auth.uid;
 
       // Only the owner can delete the group.
-      allow delete: if isOwner(resource.data.ownerId);
+      allow delete: if isSignedIn() && resource.data.ownerId == request.auth.uid;
       
       // Messages subcollection
       match /messages/{messageId} {
         // Only group members can read messages.
-        allow get, list: if isGroupMember(groupId);
+        allow read: if isGroupMember(groupId);
         
         // Only group members can create a message, and the sender must be the authenticated user.
         allow create: if isGroupMember(groupId) && request.resource.data.senderId == request.auth.uid;
@@ -63,11 +56,9 @@ service cloud.firestore {
 
     // --- Private Conversation Rules ---
     match /conversations/{conversationId} {
-      // Prevent listing all conversations.
-      allow list: if false;
-
-      // Only a member can read the conversation data.
-      allow get: if isConversationMember(conversationId);
+      // A user can read a conversation if they are a member. This single rule covers both
+      // direct gets and queries (lists) where a `where('members', 'array-contains', uid)` clause is used.
+      allow read: if isConversationMember(conversationId);
       
       // Allow creation if the user is authenticated, is a member, and there are only two members.
       allow create: if isSignedIn() 
@@ -86,7 +77,7 @@ service cloud.firestore {
       // Messages subcollection
       match /messages/{messageId} {
         // Only conversation members can read messages.
-        allow get, list: if isConversationMember(conversationId);
+        allow read: if isConversationMember(conversationId);
         
         // Only conversation members can create a message, and the sender must be the authenticated user.
         allow create: if isConversationMember(conversationId) && request.resource.data.senderId == request.auth.uid;
