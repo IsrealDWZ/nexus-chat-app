@@ -2,15 +2,13 @@
 
 import { useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { useAuth } from '@/hooks/use-auth';
-import { useCollection } from '@/lib/firebase/hooks/use-collection';
+import { useAuth, useCollection, useFirestore, useUser } from '@/firebase';
 import { collection, query, where, doc, updateDoc, arrayRemove, serverTimestamp } from 'firebase/firestore';
-import { firestore } from '@/lib/firebase/client';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import UserAvatar from '@/components/user-avatar';
 import { Skeleton } from '../ui/skeleton';
 import { Button } from '../ui/button';
-import { MoreVertical, UserPlus, LogOut, Archive, Trash2 } from 'lucide-react';
+import { MoreVertical, UserPlus, LogOut, Archive } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from '../ui/dropdown-menu';
 import ManageMembersDialog from './manage-members-dialog';
 import { useToast } from '@/hooks/use-toast';
@@ -26,7 +24,8 @@ interface ChatHeaderProps {
 }
 
 export default function ChatHeader({ type, chatId, members, name, ownerId, isArchived }: ChatHeaderProps) {
-  const { user: currentUser } = useAuth();
+  const { user: currentUser } = useUser();
+  const firestore = useFirestore();
   const { toast } = useToast();
   const [isManageMembersOpen, setIsManageMembersOpen] = useState(false);
 
@@ -39,7 +38,7 @@ export default function ChatHeader({ type, chatId, members, name, ownerId, isArc
   const otherUserQuery = useMemo(() => {
     if (!otherMemberId) return null;
     return query(usersRef, where('uid', '==', otherMemberId));
-  }, [otherMemberId]);
+  }, [otherMemberId, usersRef]);
 
   const { data: otherUserData, isLoading: isUserLoading } = useCollection<User>(otherUserQuery);
   const otherUser = otherUserData?.[0];

@@ -2,10 +2,8 @@
 
 import { useMemo } from 'react';
 import type { User } from 'firebase/auth';
-import { useAuth } from '@/hooks/use-auth';
-import { useCollection } from '@/lib/firebase/hooks/use-collection';
-import { collection, query, where, orderBy } from 'firebase/firestore';
-import { firestore } from '@/lib/firebase/client';
+import { useCollection, useFirestore, useUser } from '@/firebase';
+import { collection, query, where } from 'firebase/firestore';
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarMenuSkeleton } from '@/components/ui/sidebar';
 import UserAvatar from '@/components/user-avatar';
 
@@ -64,7 +62,8 @@ const ChatListItem = ({ chat, type, isActive, onSelect, currentUser, otherUser }
 
 
 export default function ChatList({ onChatSelect, activeChatId, conversations, groups }: ChatListProps) {
-  const { user, loading: authLoading } = useAuth();
+  const { user, isUserLoading: authLoading } = useUser();
+  const firestore = useFirestore();
   
   const sortedConversations = useMemo(() => {
     if (!conversations) return [];
@@ -82,9 +81,9 @@ export default function ChatList({ onChatSelect, activeChatId, conversations, gr
   }, [conversations, user]);
 
   const usersQuery = useMemo(() => {
-    if(otherMemberIds.length === 0) return null;
+    if(otherMemberIds.length === 0 || !firestore) return null;
     return query(collection(firestore, 'users'), where('uid', 'in', otherMemberIds));
-  }, [otherMemberIds]);
+  }, [otherMemberIds, firestore]);
 
   const { data: otherUsersData, isLoading: usersLoading } = useCollection<User>(usersQuery);
 

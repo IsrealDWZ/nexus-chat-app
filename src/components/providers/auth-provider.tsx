@@ -3,16 +3,11 @@
 import React, { createContext, useState, useEffect } from 'react';
 import type { User } from 'firebase/auth';
 import { onAuthStateChanged } from 'firebase/auth';
-import { auth, firestore, database } from '@/lib/firebase/client';
+import { useAuth, useFirestore } from '@/firebase';
 import { doc, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { ref, onValue, set, onDisconnect } from 'firebase/database';
+import { getDatabase, ref, onValue, set, onDisconnect } from 'firebase/database';
 import { usePathname, useRouter } from 'next/navigation';
 import type { AuthContextType } from '@/hooks/use-auth';
-import { Skeleton } from '../ui/skeleton';
-
-export const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-const publicRoutes = ['/login', '/signup'];
 
 function LoadingScreen() {
     return (
@@ -41,20 +36,27 @@ function LoadingScreen() {
     );
 }
 
+export const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+const publicRoutes = ['/login', '/signup'];
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
   const pathname = usePathname();
+  const auth = useAuth();
+  const firestore = useFirestore();
 
   useEffect(() => {
+    if (!auth) return;
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setUser(user);
       setLoading(false);
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [auth]);
 
   useEffect(() => {
     if (loading) return;
@@ -69,8 +71,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [user, loading, pathname, router]);
   
   useEffect(() => {
-    if (!user) return;
+    if (!user || !firestore) return;
 
+    const database = getDatabase(auth.app);
     // --- Presence and Heartbeat Logic ---
     const userDocRef = doc(firestore, 'users', user.uid);
     const userStatusDatabaseRef = ref(database, '/status/' + user.uid);
@@ -127,7 +130,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             });
         }
     };
-  }, [user]);
+  }, [user, auth, firestore]);
 
 
   const isPublicRoute = publicRoutes.includes(pathname);

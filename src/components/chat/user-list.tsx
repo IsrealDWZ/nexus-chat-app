@@ -2,10 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { useAuth } from '@/hooks/use-auth';
-import { useCollection } from '@/lib/firebase/hooks/use-collection';
+import { useCollection, useFirestore, useUser } from '@/firebase';
 import { collection, query, where, doc, getDoc, setDoc, serverTimestamp, addDoc } from 'firebase/firestore';
-import { firestore } from '@/lib/firebase/client';
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarMenuSkeleton } from '@/components/ui/sidebar';
 import UserAvatar from '@/components/user-avatar';
 import { useToast } from '@/hooks/use-toast';
@@ -21,16 +19,17 @@ interface UserListProps {
 }
 
 export default function UserList({ onChatSelect }: UserListProps) {
-  const { user: currentUser } = useAuth();
+  const { user: currentUser } = useUser();
+  const firestore = useFirestore();
   const { toast } = useToast();
   const [isCreatingGroup, setIsCreatingGroup] = useState(false);
   const [groupName, setGroupName] = useState('');
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
 
   const usersQuery = useMemo(() => {
-    if (!currentUser) return null;
+    if (!currentUser || !firestore) return null;
     return query(collection(firestore, 'users'), where('uid', '!=', currentUser.uid));
-  }, [currentUser]);
+  }, [currentUser, firestore]);
 
   const { data: users, isLoading } = useCollection<User>(usersQuery);
 

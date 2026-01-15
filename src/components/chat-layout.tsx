@@ -13,8 +13,7 @@ import {
   SidebarInset,
 } from '@/components/ui/sidebar';
 import { signOut } from 'firebase/auth';
-import { auth, firestore } from '@/lib/firebase/client';
-import { useAuth } from '@/hooks/use-auth';
+import { useAuth, useFirestore, useUser, useCollection } from '@/firebase';
 import UserAvatar from '@/components/user-avatar';
 import { LogOut, MessageSquare, Users } from 'lucide-react';
 import { Button } from './ui/button';
@@ -22,7 +21,6 @@ import { useRouter } from 'next/navigation';
 import ChatList from './chat/chat-list';
 import UserList from './chat/user-list';
 import ChatView from './chat/chat-view';
-import { useCollection } from '@/lib/firebase/hooks/use-collection';
 import { collection, query, where } from 'firebase/firestore';
 
 type ActiveTab = 'chats' | 'contacts';
@@ -44,7 +42,9 @@ interface Group {
 }
 
 export default function ChatLayout() {
-  const { user } = useAuth();
+  const { user } = useUser();
+  const auth = useAuth();
+  const firestore = useFirestore();
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<ActiveTab>('chats');
   const [activeChat, setActiveChat] = useState<{ id: string; type: 'conversation' | 'group' } | null>(null);
@@ -67,7 +67,7 @@ export default function ChatLayout() {
       collection(firestore, 'conversations'),
       where('members', 'array-contains', user.uid)
     );
-  }, [user]);
+  }, [user, firestore]);
   const { data: conversations } = useCollection<Conversation>(conversationsQuery);
 
   const groupsQuery = useMemo(() => {
@@ -76,7 +76,7 @@ export default function ChatLayout() {
       collection(firestore, 'groups'),
       where('members', 'array-contains', user.uid)
     );
-  }, [user]);
+  }, [user, firestore]);
   const { data: groups } = useCollection<Group>(groupsQuery);
 
 

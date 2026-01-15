@@ -1,9 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef } from 'react';
-import { useAuth } from '@/hooks/use-auth';
-import { useCollection } from '@/lib/firebase/hooks/use-collection';
-import { collection, orderBy, query, doc, updateDoc, arrayUnion, serverTimestamp } from 'firebase/firestore';
-import { firestore } from '@/lib/firebase/client';
+import { useCollection, useFirestore, useUser } from '@/firebase';
+import { collection, orderBy, query, doc, updateDoc, arrayUnion, serverTimestamp, where } from 'firebase/firestore';
 import { cn } from '@/lib/utils';
 import UserAvatar from '@/components/user-avatar';
 import { Skeleton } from '../ui/skeleton';
@@ -29,7 +27,8 @@ interface MessageListProps {
 }
 
 function MessageBubble({ message, isOwnMessage, sender, chatType, chatId }: any) {
-    const { user } = useAuth();
+    const { user } = useUser();
+    const firestore = useFirestore();
     const { toast } = useToast();
     const timestamp = message.timestamp?.toDate();
     const formattedTime = timestamp ? format(timestamp, 'p') : 'Sending...';
@@ -132,14 +131,15 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId }: any)
 }
 
 export default function MessageList({ chatId, chatType }: MessageListProps) {
-  const { user: currentUser } = useAuth();
+  const { user: currentUser } = useUser();
+  const firestore = useFirestore();
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const messagesQuery = useMemo(() => {
     if (!chatId) return null;
     const collectionPath = `${chatType}s/${chatId}/messages`;
     return query(collection(firestore, collectionPath), orderBy('timestamp', 'asc'));
-  }, [chatId, chatType]);
+  }, [chatId, chatType, firestore]);
 
   const { data: messages, isLoading } = useCollection<Message>(messagesQuery);
   
@@ -151,7 +151,7 @@ export default function MessageList({ chatId, chatType }: MessageListProps) {
   const usersQuery = useMemo(() => {
     if (senderIds.length === 0) return null;
     return query(collection(firestore, 'users'), where('uid', 'in', senderIds));
-  }, [senderIds]);
+  }, [senderIds, firestore]);
 
   const { data: senders, isLoading: areSendersLoading } = useCollection(usersQuery);
 
@@ -175,7 +175,7 @@ export default function MessageList({ chatId, chatType }: MessageListProps) {
         }
       }
     });
-  }, [messages, currentUser, chatId, chatType]);
+  }, [messages, currentUser, chatId, chatType, firestore]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });

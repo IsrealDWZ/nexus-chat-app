@@ -1,8 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useAuth } from '@/hooks/use-auth';
-import { firestore } from '@/lib/firebase/client';
+import { useFirestore, useUser } from '@/firebase';
 import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,7 +17,8 @@ interface MessageInputProps {
 
 export default function MessageInput({ chatId, chatType, disabled }: MessageInputProps) {
   const [message, setMessage] = useState('');
-  const { user } = useAuth();
+  const { user } = useUser();
+  const firestore = useFirestore();
   const { toast } = useToast();
 
   const handleSendMessage = async (e: React.FormEvent) => {
@@ -36,7 +36,7 @@ export default function MessageInput({ chatId, chatType, disabled }: MessageInpu
         text: messageText,
         senderId: user.uid,
         timestamp: serverTimestamp(),
-        readBy: [], // Initialize as empty, per requirements
+        readBy: [],
       });
 
       if (chatType === 'conversation') {
