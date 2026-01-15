@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { useCollection, useFirestore, useUser } from '@/firebase';
+import { useCollection, useFirestore, useUser, useMemoFirebase } from '@/firebase';
 import { collection, query, where, doc, getDoc, setDoc, serverTimestamp, addDoc } from 'firebase/firestore';
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarMenuSkeleton } from '@/components/ui/sidebar';
 import UserAvatar from '@/components/user-avatar';
@@ -26,7 +26,7 @@ export default function UserList({ onChatSelect }: UserListProps) {
   const [groupName, setGroupName] = useState('');
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
 
-  const usersQuery = useMemo(() => {
+  const usersQuery = useMemoFirebase(() => {
     if (!currentUser || !firestore) return null;
     return query(collection(firestore, 'users'), where('uid', '!=', currentUser.uid));
   }, [currentUser, firestore]);

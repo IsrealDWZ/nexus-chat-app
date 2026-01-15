@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { useAuth, useCollection, useFirestore, useUser } from '@/firebase';
+import { useAuth, useCollection, useFirestore, useUser, useMemoFirebase } from '@/firebase';
 import { collection, query, where, doc, updateDoc, arrayRemove, serverTimestamp } from 'firebase/firestore';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import UserAvatar from '@/components/user-avatar';
@@ -35,10 +35,10 @@ export default function ChatHeader({ type, chatId, members, name, ownerId, isArc
   }, [type, members, currentUser]);
 
   const usersRef = collection(firestore, 'users');
-  const otherUserQuery = useMemo(() => {
-    if (!otherMemberId) return null;
+  const otherUserQuery = useMemoFirebase(() => {
+    if (!otherMemberId || !firestore) return null;
     return query(usersRef, where('uid', '==', otherMemberId));
-  }, [otherMemberId, usersRef]);
+  }, [otherMemberId, usersRef, firestore]);
 
   const { data: otherUserData, isLoading: isUserLoading } = useCollection<User>(otherUserQuery);
   const otherUser = otherUserData?.[0];

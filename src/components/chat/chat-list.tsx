@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import type { User } from 'firebase/auth';
-import { useCollection, useFirestore, useUser } from '@/firebase';
+import { useCollection, useFirestore, useUser, useMemoFirebase } from '@/firebase';
 import { collection, query, where } from 'firebase/firestore';
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarMenuSkeleton } from '@/components/ui/sidebar';
 import UserAvatar from '@/components/user-avatar';
@@ -80,7 +80,7 @@ export default function ChatList({ onChatSelect, activeChatId, conversations, gr
     return conversations.map(c => c.members.find(m => m !== user.uid)).filter(Boolean) as string[];
   }, [conversations, user]);
 
-  const usersQuery = useMemo(() => {
+  const usersQuery = useMemoFirebase(() => {
     if(otherMemberIds.length === 0 || !firestore) return null;
     return query(collection(firestore, 'users'), where('uid', 'in', otherMemberIds));
   }, [otherMemberIds, firestore]);

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef } from 'react';
-import { useCollection, useFirestore, useUser } from '@/firebase';
+import { useCollection, useFirestore, useUser, useMemoFirebase } from '@/firebase';
 import { collection, orderBy, query, doc, updateDoc, arrayUnion, serverTimestamp, where } from 'firebase/firestore';
 import { cn } from '@/lib/utils';
 import UserAvatar from '@/components/user-avatar';
@@ -135,8 +135,8 @@ export default function MessageList({ chatId, chatType }: MessageListProps) {
   const firestore = useFirestore();
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  const messagesQuery = useMemo(() => {
-    if (!chatId) return null;
+  const messagesQuery = useMemoFirebase(() => {
+    if (!chatId || !firestore) return null;
     const collectionPath = `${chatType}s/${chatId}/messages`;
     return query(collection(firestore, collectionPath), orderBy('timestamp', 'asc'));
   }, [chatId, chatType, firestore]);
@@ -148,8 +148,8 @@ export default function MessageList({ chatId, chatType }: MessageListProps) {
     return [...new Set(messages.map(m => m.senderId))];
   }, [messages]);
 
-  const usersQuery = useMemo(() => {
-    if (senderIds.length === 0) return null;
+  const usersQuery = useMemoFirebase(() => {
+    if (senderIds.length === 0 || !firestore) return null;
     return query(collection(firestore, 'users'), where('uid', 'in', senderIds));
   }, [senderIds, firestore]);
 

@@ -13,7 +13,7 @@ import {
   SidebarInset,
 } from '@/components/ui/sidebar';
 import { signOut } from 'firebase/auth';
-import { useAuth, useFirestore, useUser, useCollection } from '@/firebase';
+import { useAuth, useFirestore, useUser, useCollection, useMemoFirebase } from '@/firebase';
 import UserAvatar from '@/components/user-avatar';
 import { LogOut, MessageSquare, Users } from 'lucide-react';
 import { Button } from './ui/button';
@@ -61,8 +61,8 @@ export default function ChatLayout() {
     }
   };
   
-  const conversationsQuery = useMemo(() => {
-    if (!user) return null;
+  const conversationsQuery = useMemoFirebase(() => {
+    if (!user || !firestore) return null;
     return query(
       collection(firestore, 'conversations'),
       where('members', 'array-contains', user.uid)
@@ -70,8 +70,8 @@ export default function ChatLayout() {
   }, [user, firestore]);
   const { data: conversations } = useCollection<Conversation>(conversationsQuery);
 
-  const groupsQuery = useMemo(() => {
-    if (!user) return null;
+  const groupsQuery = useMemoFirebase(() => {
+    if (!user || !firestore) return null;
     return query(
       collection(firestore, 'groups'),
       where('members', 'array-contains', user.uid)
