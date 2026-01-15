@@ -34,11 +34,11 @@ export default function ChatHeader({ type, chatId, members, name, ownerId, isArc
     return members.find(uid => uid !== currentUser.uid);
   }, [type, members, currentUser]);
 
-  const usersRef = collection(firestore, 'users');
+  const usersRef = useMemo(() => firestore ? collection(firestore, 'users') : null, [firestore]);
   const otherUserQuery = useMemoFirebase(() => {
-    if (!otherMemberId || !firestore) return null;
+    if (!otherMemberId || !usersRef) return null;
     return query(usersRef, where('uid', '==', otherMemberId));
-  }, [otherMemberId, usersRef, firestore]);
+  }, [otherMemberId, usersRef]);
 
   const { data: otherUserData, isLoading: isUserLoading } = useCollection<User>(otherUserQuery);
   const otherUser = otherUserData?.[0];
