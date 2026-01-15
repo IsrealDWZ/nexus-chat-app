@@ -5,7 +5,6 @@ import type { User } from 'firebase/auth';
 import { onAuthStateChanged } from 'firebase/auth';
 import { useAuth, useFirestore } from '@/firebase';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { getDatabase, ref, onValue, set, onDisconnect } from 'firebase/database';
 import { usePathname, useRouter } from 'next/navigation';
 import type { AuthContextType } from '@/hooks/use-auth';
 
@@ -73,60 +72,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!user || !firestore) return;
 
-    const database = getDatabase(auth.app);
-    // --- Presence and Heartbeat Logic ---
+    // --- Purely Client-Side Presence Management ---
     const userDocRef = doc(firestore, 'users', user.uid);
-    const userStatusDatabaseRef = ref(database, '/status/' + user.uid);
-    const infoConnectedRef = ref(database, '.info/connected');
 
-    let heartbeatInterval: NodeJS.Timeout;
+    // Set user online on login
+    setDoc(userDocRef, {
+      isOnline: true,
+      lastSeen: serverTimestamp(),
+    }, { merge: true });
 
-    onValue(infoConnectedRef, (snapshot) => {
-        if (snapshot.val() === false) {
-            // User is not connected.
-            return;
-        }
-
-        // --- Set Online Status and On-Disconnect Handler ---
-        onDisconnect(userStatusDatabaseRef).set({
+    // Set user offline on closing the tab/browser
+    const handleBeforeUnload = () => {
+      // Note: This is a synchronous operation. We can't use async/await.
+      // Firestore's offline capabilities will queue this write.
+      if (auth.currentUser) {
+        setDoc(doc(firestore, 'users', auth.currentUser.uid), {
             isOnline: false,
-            lastSeen: new Date().toISOString(),
-        }).then(() => {
-            // Set user status to online in both RTDB and Firestore
-            set(userStatusDatabaseRef, {
-                isOnline: true,
-                lastSeen: new Date().toISOString(),
-            });
-            // Use setDoc with merge to create the doc if it doesn't exist, or update if it does.
-            setDoc(userDocRef, {
-                isOnline: true,
-                lastSeen: serverTimestamp(),
-            }, { merge: true });
-        });
-        
-        // --- Heartbeat System ---
-        // Every 30 seconds, update the lastSeen timestamp for the online user.
-        // The onDisconnect handler will take care of marking the user offline if they disconnect.
-        if (heartbeatInterval) clearInterval(heartbeatInterval);
-        heartbeatInterval = setInterval(() => {
-            if (auth.currentUser) { // Check if user is still logged in
-                // Use setDoc with merge to prevent errors if the document is deleted.
-                setDoc(userDocRef, {
-                    lastSeen: serverTimestamp(),
-                }, { merge: true });
-            }
-        }, 30000);
-    });
+            lastSeen: serverTimestamp(),
+        }, { merge: true });
+      }
+    };
+    
+    window.addEventListener('beforeunload', handleBeforeUnload);
 
+    // This cleanup function will run on component unmount (e.g., user logs out)
     return () => {
-        if (heartbeatInterval) clearInterval(heartbeatInterval);
-        // On cleanup (logout), explicitly set offline
-        if(auth.currentUser) {
-            set(userStatusDatabaseRef, {
-                isOnline: false,
-                lastSeen: new Date().toISOString(),
-            });
-             setDoc(doc(firestore, 'users', auth.currentUser.uid), {
+        window.removeEventListener('beforeunload', handleBeforeUnload);
+        // Set user offline on explicit logout
+        if (auth.currentUser) {
+             setDoc(userDocRef, {
                 isOnline: false,
                 lastSeen: serverTimestamp(),
             }, { merge: true });
