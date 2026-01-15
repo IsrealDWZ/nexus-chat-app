@@ -9,7 +9,7 @@ import UserAvatar from '@/components/user-avatar';
 import { Skeleton } from '../ui/skeleton';
 import { format } from 'date-fns';
 import { Button } from '../ui/button';
-import { Trash2 } from 'lucide-react';
+import { Trash2, Check, CheckCheck } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '../ui/alert-dialog';
 
@@ -33,6 +33,12 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId }: any)
     const { toast } = useToast();
     const timestamp = message.timestamp?.toDate();
     const formattedTime = timestamp ? format(timestamp, 'p') : 'Sending...';
+
+    const isRead = useMemo(() => {
+        if (!user || !message.readBy) return false;
+        // Check if anyone OTHER than the sender has read it.
+        return message.readBy.length > 0;
+    }, [message.readBy, user]);
 
     const handleDeleteMessage = async () => {
       if (!user || message.senderId !== user.uid) return;
@@ -82,10 +88,23 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId }: any)
               : 'rounded-bl-none bg-card'
           )}
         >
-          <p className="text-sm">{message.text}</p>
-          <p className={cn('mt-1 text-xs', isOwnMessage ? 'text-primary-foreground/70' : 'text-muted-foreground')}>
-            {formattedTime}
-          </p>
+          <div className="flex items-end gap-2">
+            <p className="text-sm break-words">{message.text}</p>
+            <div className="flex-shrink-0 self-end">
+                <div className="flex items-center gap-1">
+                    <p className={cn('text-xs', isOwnMessage ? 'text-primary-foreground/70' : 'text-muted-foreground')}>
+                        {formattedTime}
+                    </p>
+                    {isOwnMessage && timestamp && (
+                        isRead ? (
+                            <CheckCheck className="h-4 w-4 text-sky-400" />
+                        ) : (
+                            <Check className="h-4 w-4 text-muted-foreground" />
+                        )
+                    )}
+                </div>
+            </div>
+          </div>
         </div>
          {isOwnMessage && (
             <AlertDialog>
