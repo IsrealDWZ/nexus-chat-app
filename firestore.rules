@@ -9,7 +9,7 @@ service cloud.firestore {
     }
 
     function isGroupMember(groupId) {
-        return isSignedIn() && get(/databases/$(database)/documents/groups/$(groupId)).data.members.hasAny([request.auth.uid]);
+      return isSignedIn() && get(/databases/$(database)/documents/groups/$(groupId)).data.members.hasAny([request.auth.uid]);
     }
 
     function isConversationMember(conversationId) {
@@ -29,7 +29,7 @@ service cloud.firestore {
       // Any authenticated user can create a group.
       allow create: if isSignedIn();
       
-      // Members can read the group and list their own groups.
+      // Members can read a group document or list only their own groups.
       allow read: if isGroupMember(groupId);
 
       // Only the owner can update the group (e.g., add/remove members).
