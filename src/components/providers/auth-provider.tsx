@@ -71,39 +71,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   
   useEffect(() => {
     if (!user || !firestore) return;
-
+  
     // Capture the UID for the cleanup function to use.
     const userUid = user.uid;
-    const userDocRef = doc(firestore, 'users', userUid);
-
+  
     // Set user online on login
-    setDoc(userDocRef, {
-      isOnline: true,
-      lastSeen: serverTimestamp(),
-    }, { merge: true });
-
+    const userDocRef = doc(firestore, 'users', userUid);
+    setDoc(userDocRef, { isOnline: true }, { merge: true });
+  
+    // Function to mark user as offline
+    const goOffline = () => {
+      setDoc(userDocRef, {
+        isOnline: false,
+        lastSeen: serverTimestamp(),
+      }, { merge: true });
+    };
+  
     // Set user offline on closing the tab/browser
     const handleBeforeUnload = () => {
-      if (auth.currentUser) {
-        setDoc(doc(firestore, 'users', auth.currentUser.uid), {
-            isOnline: false,
-            lastSeen: serverTimestamp(),
-        }, { merge: true });
+      if (auth.currentUser?.uid === userUid) {
+        goOffline();
       }
     };
     
     window.addEventListener('beforeunload', handleBeforeUnload);
-
+  
     // This cleanup function will run when the user logs out or the component unmounts.
     return () => {
-        window.removeEventListener('beforeunload', handleBeforeUnload);
-        
-        // Use the captured UID to ensure the correct user is marked as offline.
-        const offlineUserDocRef = doc(firestore, 'users', userUid);
-        setDoc(offlineUserDocRef, {
-            isOnline: false,
-            lastSeen: serverTimestamp(),
-        }, { merge: true });
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      
+      // Check if the currently signed-in user (if any) matches the user from this effect's scope.
+      // This is a safeguard for when the component unmounts for reasons other than logout.
+      // On explicit logout, this will set the correct user offline.
+      if (auth.currentUser && auth.currentUser.uid === userUid) {
+        goOffline();
+      } else if (!auth.currentUser) {
+        // This case handles explicit sign-out where auth.currentUser is already null.
+        goOffline();
+      }
     };
   }, [user, auth, firestore]);
 

@@ -34,10 +34,10 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId }: any)
     const formattedTime = timestamp ? format(timestamp, 'p') : 'Sending...';
 
     const isRead = useMemo(() => {
-        if (!user || !message.readBy) return false;
-        // Check if anyone OTHER than the sender has read it.
-        return message.readBy.length > 0;
-    }, [message.readBy, user]);
+        if (!user || !message.readBy || !isOwnMessage) return false;
+        // A message is read if at least one person who is NOT the sender has read it.
+        return message.readBy.some((readerId: string) => readerId !== user.uid);
+    }, [message.readBy, user, isOwnMessage]);
 
     const handleDeleteMessage = async () => {
       if (!user || message.senderId !== user.uid) return;
