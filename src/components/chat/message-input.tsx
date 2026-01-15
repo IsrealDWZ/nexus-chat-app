@@ -35,7 +35,7 @@ export default function MessageInput({ chatId, chatType }: MessageInputProps) {
         text: messageText,
         senderId: user.uid,
         timestamp: serverTimestamp(),
-        readBy: [user.uid],
+        readBy: [], // Initialize as empty array
       });
 
       if (chatType === 'conversation') {

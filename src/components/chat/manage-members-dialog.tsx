@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import UserAvatar from '@/components/user-avatar';
 import { useCollection } from '@/lib/firebase/hooks/use-collection';
-import { collection, query, where, doc, updateDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
+import { collection, query, doc, runTransaction } from 'firebase/firestore';
 import { firestore } from '@/lib/firebase/client';
 import { useToast } from '@/hooks/use-toast';
 
@@ -23,11 +23,9 @@ interface ManageMembersDialogProps {
 export default function ManageMembersDialog({ isOpen, onOpenChange, groupId, currentMembers }: ManageMembersDialogProps) {
     const { toast } = useToast();
     
-    // Fetch all users to display in the member list
     const allUsersQuery = useMemo(() => query(collection(firestore, 'users')), []);
     const { data: allUsers, isLoading: usersLoading } = useCollection<User>(allUsersQuery);
 
-    // State to track who is selected to be added/removed
     const [selectedMembers, setSelectedMembers] = useState<string[]>(currentMembers);
 
     const handleMemberSelectionChange = (uid: string, isSelected: boolean) => {
@@ -39,23 +37,32 @@ export default function ManageMembersDialog({ isOpen, onOpenChange, groupId, cur
     };
     
     const handleSaveChanges = async () => {
-        const membersToAdd = selectedMembers.filter(uid => !currentMembers.includes(uid));
-        const membersToRemove = currentMembers.filter(uid => !selectedMembers.includes(uid));
-
         const groupRef = doc(firestore, 'groups', groupId);
 
         try {
-            // Firestore transactions would be better for complex updates, but this is fine for now.
-            if (membersToAdd.length > 0) {
-                await updateDoc(groupRef, {
-                    members: arrayUnion(...membersToAdd)
-                });
-            }
-            if (membersToRemove.length > 0) {
-                 await updateDoc(groupRef, {
-                    members: arrayRemove(...membersToRemove)
-                });
-            }
+            await runTransaction(firestore, async (transaction) => {
+                const groupDoc = await transaction.get(groupRef);
+                if (!groupDoc.exists()) {
+                    throw "Group does not exist!";
+                }
+
+                // Start with the existing members from the document
+                const existingMembers: string[] = groupDoc.data().members || [];
+                
+                // Create a Set for efficient lookup
+                const newMembersSet = new Set(existingMembers);
+
+                // Add newly selected members
+                selectedMembers.forEach(uid => newMembersSet.add(uid));
+                
+                // Determine who was removed
+                const membersToRemove = currentMembers.filter(uid => !selectedMembers.includes(uid));
+                membersToRemove.forEach(uid => newMembersSet.delete(uid));
+                
+                const finalMembers = Array.from(newMembersSet);
+
+                transaction.update(groupRef, { members: finalMembers });
+            });
 
             toast({
                 title: 'Members updated successfully!',
