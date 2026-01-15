@@ -35,8 +35,8 @@ service cloud.firestore {
     match /groups/{groupId} {
       allow create: if isSignedIn();
       allow get: if isGroupMember(groupId);
-      allow list: if false;
-
+      allow list: if request.auth.uid != null && request.query.where.members.hasAny([request.auth.uid]);
+        
       // --- Group Update Logic ---
       allow update: if 
         // Case 1: Owner is archiving the group.
@@ -78,7 +78,8 @@ service cloud.firestore {
 
     // --- Private Conversation Rules ---
     match /conversations/{conversationId} {
-      allow list: if false;
+      // Allow a user to query for conversations they are a member of.
+      allow list: if request.auth.uid != null && request.query.where.members.hasAny([request.auth.uid]);
       allow get: if isConversationMember(conversationId);
       
       allow create: if isSignedIn() 
