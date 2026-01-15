@@ -9,7 +9,7 @@ service cloud.firestore {
     }
 
     function isGroupMember(groupId) {
-      return isSignedIn() && get(/databases/$(database)/documents/groups/$(groupId)).data.members.hasAny([request.auth.uid]);
+      return isSignedIn() && get(/databases/$(database)/documents/groups/$(groupId)).data.members.includes(request.auth.uid);
     }
     
     function isGroupActive(groupId) {
@@ -18,7 +18,7 @@ service cloud.firestore {
     }
 
     function isConversationMember(conversationId) {
-      return isSignedIn() && get(/databases/$(database)/documents/conversations/$(conversationId)).data.members.hasAny([request.auth.uid]);
+      return isSignedIn() && get(/databases/$(database)/documents/conversations/$(conversationId)).data.members.includes(request.auth.uid);
     }
 
     // --- User Profile Rules ---
@@ -32,8 +32,8 @@ service cloud.firestore {
       allow create: if isSignedIn();
       allow get: if isGroupMember(groupId);
       
-      // Allow list only for authorized queries
-      allow list: if isSignedIn() && request.query.where.members.hasAny([request.auth.uid]);
+      // Allow list (query) only if filtering for the user's groups.
+      allow list: if isSignedIn() && request.query.where.members.includes(request.auth.uid);
         
       // --- Group Update Logic ---
       allow update: if 
@@ -78,8 +78,8 @@ service cloud.firestore {
     match /conversations/{conversationId} {
       allow get: if isConversationMember(conversationId);
       
-      // Allow list only for authorized queries
-      allow list: if isSignedIn() && request.query.where.members.hasAny([request.auth.uid]);
+      // Allow list (query) only if filtering for the user's conversations.
+      allow list: if isSignedIn() && request.query.where.members.includes(request.auth.uid);
 
       allow create: if isSignedIn() 
                     && request.auth.uid in request.resource.data.members
