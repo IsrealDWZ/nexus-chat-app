@@ -1,15 +1,14 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import {
   signInWithEmailAndPassword,
-  signInWithRedirect,
+  signInWithPopup,
   GoogleAuthProvider,
-  getRedirectResult,
 } from 'firebase/auth';
 import { useAuth, useUser } from '@/firebase';
 
@@ -44,33 +43,6 @@ export default function LoginPage() {
   const auth = useAuth();
   const { isUserLoading: isAuthLoading } = useUser();
 
-  useEffect(() => {
-    if (!auth) return;
-
-    const checkRedirect = async () => {
-      // When the page loads, we check if there's a sign-in redirect result.
-      // This call is crucial because it triggers the onAuthStateChanged listener
-      // in our FirebaseProvider, which in turn handles user profile creation and routing.
-      try {
-        setIsGoogleLoading(true);
-        const result = await getRedirectResult(auth);
-        // If result is null, it means the user just landed on the login page without a redirect.
-        if (!result) {
-          setIsGoogleLoading(false); // No redirect was in progress
-        }
-        // If result is not null, the main FirebaseProvider will handle the redirect to '/'.
-      } catch (error: any) {
-        toast({
-          variant: 'destructive',
-          title: 'Google Sign-In Failed',
-          description: error.message,
-        });
-        setIsGoogleLoading(false);
-      }
-    };
-    checkRedirect();
-  }, [auth, toast]);
-
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -100,16 +72,16 @@ export default function LoginPage() {
     setIsGoogleLoading(true);
     const provider = new GoogleAuthProvider();
     try {
-      // This will redirect the user to Google's sign-in page.
-      // The logic in the useEffect hook will handle the result when the user returns.
-      await signInWithRedirect(auth, provider);
+      await signInWithPopup(auth, provider);
+      // On success, FirebaseProvider will detect the new user state and redirect automatically.
     } catch (error: any) {
       toast({
         variant: 'destructive',
-        title: 'Google Sign-In Error',
+        title: 'Google Sign-In Failed',
         description: error.message,
       });
-      setIsGoogleLoading(false);
+    } finally {
+        setIsGoogleLoading(false);
     }
   };
 
