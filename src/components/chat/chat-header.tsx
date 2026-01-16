@@ -161,13 +161,7 @@ export default function ChatHeader({ type, chatId, onChatSelect, members, name, 
 
 
   if (!chatId) {
-    return (
-       <header className="flex h-16 shrink-0 items-center justify-start gap-2 border-b p-4 md:justify-between">
-          <div className="flex items-center gap-2 md:hidden">
-            <SidebarTrigger />
-          </div>
-       </header>
-    );
+    return null;
   }
 
   return (
