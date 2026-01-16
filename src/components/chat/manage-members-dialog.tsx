@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import type { User } from 'firebase/auth';
+import type { UserProfile } from '@/lib/types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -24,7 +24,7 @@ export default function ManageMembersDialog({ isOpen, onOpenChange, groupId, cur
     const firestore = useFirestore();
     
     const allUsersQuery = useMemoFirebase(() => query(collection(firestore, 'users')), [firestore]);
-    const { data: allUsers, isLoading: usersLoading } = useCollection<User>(allUsersQuery);
+    const { data: allUsers, isLoading: usersLoading } = useCollection<UserProfile>(allUsersQuery);
 
     const [selectedMembers, setSelectedMembers] = useState<string[]>(currentMembers);
 
@@ -93,13 +93,13 @@ export default function ManageMembersDialog({ isOpen, onOpenChange, groupId, cur
                             <p>Loading users...</p>
                         ) : (
                             allUsers?.map(user => (
-                                <div key={user.uid} className="flex items-center space-x-2">
+                                <div key={user.id} className="flex items-center space-x-2">
                                     <Checkbox
-                                        id={`manage-${user.uid}`}
-                                        checked={selectedMembers.includes(user.uid)}
-                                        onCheckedChange={(checked) => handleMemberSelectionChange(user.uid, !!checked)}
+                                        id={`manage-${user.id}`}
+                                        checked={selectedMembers.includes(user.id)}
+                                        onCheckedChange={(checked) => handleMemberSelectionChange(user.id, !!checked)}
                                     />
-                                    <Label htmlFor={`manage-${user.uid}`} className="w-full flex items-center gap-2 cursor-pointer">
+                                    <Label htmlFor={`manage-${user.id}`} className="w-full flex items-center gap-2 cursor-pointer">
                                         <UserAvatar user={user} className="h-8 w-8" />
                                         <span>{user.displayName}</span>
                                     </Label>

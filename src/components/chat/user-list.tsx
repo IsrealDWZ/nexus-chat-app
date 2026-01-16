@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import type { User } from 'firebase/auth';
+import type { UserProfile } from '@/lib/types';
 import { useCollection, useFirestore, useUser, useMemoFirebase } from '@/firebase';
 import { collection, query, where, doc, getDoc, setDoc, serverTimestamp, addDoc } from 'firebase/firestore';
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarMenuSkeleton } from '@/components/ui/sidebar';
@@ -33,7 +33,7 @@ export default function UserList({ onChatSelect }: UserListProps) {
     return query(collection(firestore, 'users'), where('uid', '!=', currentUser.uid));
   }, [currentUser?.uid, firestore]);
 
-  const { data: users, isLoading } = useCollection<User>(usersQuery);
+  const { data: users, isLoading } = useCollection<UserProfile>(usersQuery);
 
   const filteredUsers = useMemo(() => {
     if (!users) return [];
@@ -47,7 +47,7 @@ export default function UserList({ onChatSelect }: UserListProps) {
     return uid1 < uid2 ? `${uid1}_${uid2}` : `${uid2}_${uid1}`;
   };
 
-  const handleUserSelect = async (selectedUser: User) => {
+  const handleUserSelect = async (selectedUser: UserProfile) => {
     if (!currentUser) return;
 
     const conversationId = getConversationId(currentUser.uid, selectedUser.uid);
@@ -147,7 +147,7 @@ export default function UserList({ onChatSelect }: UserListProps) {
           <p className="p-2 text-center text-sm text-muted-foreground">No users found.</p>
         )}
         {filteredUsers.map(user => (
-          <SidebarMenuItem key={user.uid}>
+          <SidebarMenuItem key={user.id}>
             <SidebarMenuButton
               onClick={() => handleUserSelect(user)}
               className="h-auto py-2"
@@ -181,13 +181,13 @@ export default function UserList({ onChatSelect }: UserListProps) {
                   <ScrollArea className="h-40">
                     <div className="space-y-2">
                       {users && users.map(user => (
-                        <div key={user.uid} className="flex items-center space-x-2">
+                        <div key={user.id} className="flex items-center space-x-2">
                           <Checkbox 
-                            id={`member-${user.uid}`}
+                            id={`member-${user.id}`}
                             onCheckedChange={() => handleMemberSelection(user.uid)}
                             checked={selectedMembers.includes(user.uid)}
                           />
-                          <Label htmlFor={`member-${user.uid}`} className="w-full flex items-center gap-2 cursor-pointer">
+                          <Label htmlFor={`member-${user.id}`} className="w-full flex items-center gap-2 cursor-pointer">
                             <UserAvatar user={user} className="h-6 w-6" />
                             {user.displayName}
                           </Label>
