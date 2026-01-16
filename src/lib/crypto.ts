@@ -157,12 +157,13 @@ export async function decryptMessage(ciphertextB64: string, key: CryptoKey): Pro
 
         return new TextDecoder().decode(decryptedContent);
     } catch (e: any) {
-        // If atob fails, it's because the string is not correctly encoded (e.g., plaintext from before E2EE).
-        // We return the original string in this case to avoid crashing the app.
-        if (e.name === 'InvalidCharacterError' || (typeof DOMException !== 'undefined' && e instanceof DOMException)) {
-            return ciphertextB64;
+        // If atob fails, it's likely an old plaintext message.
+        // We check specifically for the error that atob throws on invalid base64.
+        if (e instanceof DOMException && e.name === 'InvalidCharacterError') {
+            return ciphertextB64; // Return original text, assuming it's plaintext
         }
-        console.error("Decryption failed", e);
+        // Any other error is a genuine decryption failure.
+        console.error("Decryption failed:", e);
         return "Failed to decrypt message.";
     }
 }
