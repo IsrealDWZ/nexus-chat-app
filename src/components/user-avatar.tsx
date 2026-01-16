@@ -29,8 +29,12 @@ export default function UserAvatar({ user, className }: UserAvatarProps) {
   const avatarUrl = user.photoURL || defaultAvatar?.imageUrl || '';
   const avatarHint = user.photoURL ? '' : defaultAvatar?.imageHint || 'avatar person';
 
-  // Backward compatibility: check for old 'status' field as well as new 'isOnline' field.
-  const isUserOnline = user.isOnline === true || (user as any).status === 'online';
+  let isUserOnline = false;
+  if (user.isOnline !== undefined) {
+    isUserOnline = user.isOnline;
+  } else {
+    isUserOnline = (user as any).status === 'online';
+  }
 
   return (
     <div className="relative shrink-0">

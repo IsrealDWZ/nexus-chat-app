@@ -41,6 +41,7 @@ export default function ChatLayout() {
       await setDoc(userDocRef, {
           isOnline: false,
           lastSeen: serverTimestamp(),
+          status: null,
       }, { merge: true });
     }
     await signOut(auth);
@@ -55,8 +56,6 @@ export default function ChatLayout() {
   
   const conversationsQuery = useMemoFirebase(() => {
     if (!user || !firestore) return null;
-    // The '!=' query is not supported by Firestore in this manner and was causing a permissions error.
-    // We will query all conversations for the user and then filter them on the client.
     return query(
       collection(firestore, 'conversations'),
       where('members', 'array-contains', user.uid)
@@ -66,7 +65,6 @@ export default function ChatLayout() {
 
   const conversations = useMemo(() => {
     if (!allConversations || !user) return [];
-    // Client-side filtering to hide conversations that the user has "deleted".
     return allConversations.filter(convo => !(convo.hidden && convo.hidden[user.uid]));
   }, [allConversations, user]);
 
@@ -96,8 +94,6 @@ export default function ChatLayout() {
 
   const usersQuery = useMemoFirebase(() => {
       if (!firestore || allMemberIds.length === 0) return null;
-      // Firestore 'in' queries are limited to 30 items in a single query.
-      // For a production app with many users, this would need to be chunked.
       return query(collection(firestore, 'users'), where('uid', 'in', allMemberIds));
   }, [firestore, allMemberIds]);
 

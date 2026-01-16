@@ -73,12 +73,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!user || !firestore) return;
   
     const userDocRef = doc(firestore, 'users', user.uid);
-    // Set user online on login.
-    setDoc(userDocRef, { isOnline: true }, { merge: true });
+    // Set user online on login and remove old status field
+    setDoc(userDocRef, { isOnline: true, status: null }, { merge: true });
 
-    // The explicit sign-out is handled in ChatLayout, which is more reliable.
-    // The previous implementation using `beforeunload` and effect cleanup
-    // was unreliable and created race conditions.
   }, [user, firestore]);
 
 

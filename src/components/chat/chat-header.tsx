@@ -45,8 +45,14 @@ export default function ChatHeader({ type, chatId, onChatSelect, members, name, 
 
   const statusText = useMemo(() => {
     if (!otherUser) return '';
-    // Backward compatibility: check for old 'status' field as well as new 'isOnline' field.
-    const isUserOnline = otherUser.isOnline === true || (otherUser as any).status === 'online';
+
+    let isUserOnline = false;
+    if (otherUser.isOnline !== undefined) {
+      isUserOnline = otherUser.isOnline;
+    } else {
+      isUserOnline = (otherUser as any).status === 'online';
+    }
+    
     if (isUserOnline) {
       return 'Online';
     }
