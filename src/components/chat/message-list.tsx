@@ -11,6 +11,7 @@ import { Trash2, Check, CheckCheck, SmilePlus } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '../ui/alert-dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
+import { ScrollArea } from '../ui/scroll-area';
 import type { Message, UserProfile } from '@/lib/types';
 
 
@@ -164,7 +165,8 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId }: { me
                       </Button>
                   </PopoverTrigger>
                   <PopoverContent className="w-auto p-1">
-                      <div className="flex flex-wrap gap-1">
+                    <ScrollArea>
+                      <div className="flex max-w-[250px] flex-wrap gap-1">
                           {EMOJIS.map(emoji => (
                               <Button
                                   key={emoji}
@@ -180,6 +182,7 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId }: { me
                               </Button>
                           ))}
                       </div>
+                    </ScrollArea>
                   </PopoverContent>
               </Popover>
               {isOwnMessage && (
