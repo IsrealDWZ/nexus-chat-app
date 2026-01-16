@@ -66,20 +66,21 @@ async function publishPublicKey(firestore: Firestore, userId: string, publicKey:
   await setDoc(pubKeyRef, { key: publicKeyJwk });
 }
 
-export async function ensureKeyPair(user: User, firestore: Firestore) {
+export async function ensureKeyPair(user: User, firestore: Firestore): Promise<void> {
   if (!user) return;
   let privateKey = await getStoredPrivateKey(user.uid);
   if (!privateKey) {
-    try {
-        const keyPair = await generateKeyPair();
-        privateKey = keyPair.privateKey;
-        await storePrivateKey(user.uid, privateKey);
-        await publishPublicKey(firestore, user.uid, keyPair.publicKey);
-    } catch(e) {
-        console.error("Error generating/publishing keys: ", e);
-    }
+      try {
+          const keyPair = await generateKeyPair();
+          privateKey = keyPair.privateKey;
+          await storePrivateKey(user.uid, privateKey);
+          await publishPublicKey(firestore, user.uid, keyPair.publicKey);
+      } catch(e) {
+          console.error("Error generating/publishing keys: ", e);
+      }
   }
 }
+
 
 async function fetchPublicKey(firestore: Firestore, userId: string): Promise<CryptoKey | null> {
     const pubKeyRef = doc(firestore, 'publicKeys', userId);
@@ -109,8 +110,6 @@ export async function getConversationKey(
 
     const privateKey = await getStoredPrivateKey(currentUser.uid);
     if (!privateKey) {
-        // This should not happen if ensureKeyPair was called successfully on login.
-        // If it does, we cannot proceed with creating a shared key.
         console.error('Private key not found. Cannot derive shared key.');
         return null;
     }
@@ -181,7 +180,6 @@ export async function decryptMessage(ciphertextB64: string, key: CryptoKey): Pro
     } catch (e: any) {
         // This will now robustly catch any error from either `atob` on malformed strings
         // that slipped past the regex, or from `crypto.subtle.decrypt` on a key/data mismatch.
-        console.error("Decryption failed:", e.name, e.message);
         return "Failed to decrypt message.";
     }
 }
