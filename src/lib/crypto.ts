@@ -6,7 +6,7 @@ import type { User } from 'firebase/auth';
 const ALGORITHM = { name: 'ECDH', namedCurve: 'P-256' };
 const ENCRYPTION_ALGORITHM = { name: 'AES-GCM', length: 256 };
 
-// --- Key Storage ---
+// --- Key Storage Helpers ---
 
 function getPrivateKeyKey(userId: string) {
   return `e2ee_private_key_${userId}`;
@@ -16,10 +16,7 @@ function getSharedKeyKey(conversationId: string) {
   return `e2ee_shared_secret_${conversationId}`;
 }
 
-async function storePrivateKey(userId: string, key: CryptoKey) {
-  const jwk = await crypto.subtle.exportKey('jwk', key);
-  localStorage.setItem(getPrivateKeyKey(userId), JSON.stringify(jwk));
-}
+// --- Private Key Management ---
 
 async function getStoredPrivateKey(userId: string): Promise<CryptoKey | null> {
   const jwkString = localStorage.getItem(getPrivateKeyKey(userId));
@@ -28,17 +25,42 @@ async function getStoredPrivateKey(userId: string): Promise<CryptoKey | null> {
     const jwk = JSON.parse(jwkString);
     return await crypto.subtle.importKey('jwk', jwk, ALGORITHM, true, ['deriveKey']);
   } catch (e) {
-    console.error("Failed to get stored private key (it may be corrupted):", e);
-    // Clear the corrupted key
+    // Key might be corrupted, clear it.
     localStorage.removeItem(getPrivateKeyKey(userId));
     return null;
   }
 }
 
-async function storeSharedKey(conversationId: string, key: CryptoKey) {
-  const jwk = await crypto.subtle.exportKey('raw', key);
-  localStorage.setItem(getSharedKeyKey(conversationId), btoa(String.fromCharCode(...new Uint8Array(jwk))));
+async function storePrivateKey(userId: string, key: CryptoKey) {
+  const jwk = await crypto.subtle.exportKey('jwk', key);
+  localStorage.setItem(getPrivateKeyKey(userId), JSON.stringify(jwk));
 }
+
+// --- Public Key Management ---
+
+async function publishPublicKey(firestore: Firestore, userId: string, publicKey: CryptoKey) {
+  const publicKeyJwk = await crypto.subtle.exportKey('jwk', publicKey);
+  const pubKeyRef = doc(firestore, 'publicKeys', userId);
+  await setDoc(pubKeyRef, { key: publicKeyJwk });
+}
+
+async function fetchPublicKey(firestore: Firestore, userId: string): Promise<CryptoKey | null> {
+  const pubKeyRef = doc(firestore, 'publicKeys', userId);
+  try {
+    const docSnap = await getDoc(pubKeyRef);
+    if (!docSnap.exists()) {
+      // User hasn't published a key yet. This is a valid state.
+      return null;
+    }
+    const { key: publicKeyJwk } = docSnap.data();
+    return await crypto.subtle.importKey('jwk', publicKeyJwk, ALGORITHM, true, []);
+  } catch (e) {
+    // Any other error (network, permissions, etc.)
+    return null;
+  }
+}
+
+// --- Shared Key Management ---
 
 async function getStoredSharedKey(conversationId: string): Promise<CryptoKey | null> {
     const rawKeyB64 = localStorage.getItem(getSharedKeyKey(conversationId));
@@ -47,91 +69,100 @@ async function getStoredSharedKey(conversationId: string): Promise<CryptoKey | n
         const rawKey = Uint8Array.from(atob(rawKeyB64), c => c.charCodeAt(0));
         return await crypto.subtle.importKey('raw', rawKey, ENCRYPTION_ALGORITHM, true, ['encrypt', 'decrypt']);
     } catch(e) {
-        console.error("Failed to get stored shared key (it may be corrupted):", e);
-        // Clear corrupted key
+        // Corrupted key, clear it.
         localStorage.removeItem(getSharedKeyKey(conversationId));
         return null;
     }
 }
 
-// --- Key Generation and Management ---
-
-async function generateKeyPair(): Promise<CryptoKeyPair> {
-  return crypto.subtle.generateKey(ALGORITHM, true, ['deriveKey']);
+async function storeSharedKey(conversationId: string, key: CryptoKey) {
+    const jwk = await crypto.subtle.exportKey('raw', key);
+    localStorage.setItem(getSharedKeyKey(conversationId), btoa(String.fromCharCode(...new Uint8Array(jwk))));
 }
 
-async function publishPublicKey(firestore: Firestore, userId: string, publicKey: CryptoKey) {
-  const publicKeyJwk = await crypto.subtle.exportKey('jwk', publicKey);
-  const pubKeyRef = doc(firestore, 'publicKeys', userId);
-  await setDoc(pubKeyRef, { key: publicKeyJwk });
-}
 
+// --- Core Public Functions ---
+
+/**
+ * Ensures the current user has a valid E2EE key pair.
+ * If not present in local storage, it generates a new pair,
+ * stores the private key locally, and publishes the public key to Firestore.
+ * This function is designed to be called once upon user authentication.
+ */
 export async function ensureKeyPair(user: User, firestore: Firestore): Promise<void> {
   if (!user) return;
-  let privateKey = await getStoredPrivateKey(user.uid);
-  if (!privateKey) {
-      try {
-          const keyPair = await generateKeyPair();
-          privateKey = keyPair.privateKey;
-          await storePrivateKey(user.uid, privateKey);
-          await publishPublicKey(firestore, user.uid, keyPair.publicKey);
-      } catch(e) {
-          console.error("Error generating/publishing keys: ", e);
-      }
+  
+  const existingKey = await getStoredPrivateKey(user.uid);
+  if (existingKey) {
+    return; // Key already exists, nothing to do.
+  }
+
+  // No key found, generate a new one.
+  try {
+    const keyPair = await crypto.subtle.generateKey(ALGORITHM, true, ['deriveKey']);
+    await storePrivateKey(user.uid, keyPair.privateKey);
+    await publishPublicKey(firestore, user.uid, keyPair.publicKey);
+  } catch(e) {
+    console.error("Fatal error during key pair generation:", e);
+    // This is a critical failure, we might want to inform the user.
+    // For now, we just log it. The app will gracefully degrade to not being able to decrypt.
   }
 }
 
 
-async function fetchPublicKey(firestore: Firestore, userId: string): Promise<CryptoKey | null> {
-    const pubKeyRef = doc(firestore, 'publicKeys', userId);
-    try {
-        const docSnap = await getDoc(pubKeyRef);
-        if (!docSnap.exists()) {
-            return null;
-        }
-        const { key: publicKeyJwk } = docSnap.data();
-        return crypto.subtle.importKey('jwk', publicKeyJwk, ALGORITHM, true, []);
-    } catch (e) {
-        console.error(`Error fetching public key for user ${userId}:`, e);
-        return null;
-    }
-}
-
-// --- Shared Secret Derivation ---
-
+/**
+ * Retrieves or derives a shared secret key for a conversation.
+ * It first checks local storage. If not found, it performs the ECDH key exchange.
+ * Returns null if key exchange is not possible (e.g., other user has no public key).
+ */
 export async function getConversationKey(
     conversationId: string,
     otherUserId: string,
     currentUser: User,
     firestore: Firestore
 ): Promise<CryptoKey | null> {
-    let sharedKey = await getStoredSharedKey(conversationId);
-    if (sharedKey) return sharedKey;
+    // 1. Try to get the key from local storage first.
+    const storedKey = await getStoredSharedKey(conversationId);
+    if (storedKey) {
+        return storedKey;
+    }
 
-    const privateKey = await getStoredPrivateKey(currentUser.uid);
-    if (!privateKey) {
-        console.error('Private key not found. Cannot derive shared key.');
+    // 2. If not in storage, derive it.
+    const myPrivateKey = await getStoredPrivateKey(currentUser.uid);
+    if (!myPrivateKey) {
+        // This shouldn't happen if ensureKeyPair is called on login, but as a safeguard:
         return null;
     }
     
     const otherPublicKey = await fetchPublicKey(firestore, otherUserId);
-    if (!otherPublicKey) return null;
+    if (!otherPublicKey) {
+        // Other user hasn't published a key. We can't create a shared secret.
+        return null;
+    }
 
-    sharedKey = await crypto.subtle.deriveKey(
-        { name: 'ECDH', public: otherPublicKey },
-        privateKey,
-        ENCRYPTION_ALGORITHM,
-        true,
-        ['encrypt', 'decrypt']
-    );
-
-    await storeSharedKey(conversationId, sharedKey);
-    return sharedKey;
+    try {
+        const derivedKey = await crypto.subtle.deriveKey(
+            { name: 'ECDH', public: otherPublicKey },
+            myPrivateKey,
+            ENCRYPTION_ALGORITHM,
+            true,
+            ['encrypt', 'decrypt']
+        );
+        
+        // 3. Store the newly derived key for future use.
+        await storeSharedKey(conversationId, derivedKey);
+        return derivedKey;
+    } catch (e) {
+        // Key derivation failed.
+        return null;
+    }
 }
 
 
-// --- Encryption / Decryption ---
-
+/**
+ * Encrypts a plaintext message using the shared conversation key.
+ * Returns a Base64 encoded string containing the IV and the ciphertext.
+ */
 export async function encryptMessage(text: string, key: CryptoKey): Promise<string> {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const encodedText = new TextEncoder().encode(text);
@@ -142,44 +173,49 @@ export async function encryptMessage(text: string, key: CryptoKey): Promise<stri
         encodedText
     );
     
-    const encryptedBytes = new Uint8Array(encryptedContent);
-    const resultBytes = new Uint8Array(iv.length + encryptedBytes.length);
-    resultBytes.set(iv, 0);
-    resultBytes.set(encryptedBytes, iv.length);
+    const ivAndCiphertext = new Uint8Array(iv.length + encryptedContent.byteLength);
+    ivAndCiphertext.set(iv, 0);
+    ivAndCiphertext.set(new Uint8Array(encryptedContent), iv.length);
 
-    return btoa(String.fromCharCode(...resultBytes));
+    // Convert binary to Base64
+    return btoa(String.fromCharCode(...ivAndCiphertext));
 }
 
+
+/**
+ * Decrypts a message. It's designed to be highly resilient.
+ * - If the input is not a valid encrypted string, it returns it as-is (plaintext).
+ * - If decryption fails for any reason, it returns a failure message.
+ * - It never throws an error.
+ */
 export async function decryptMessage(ciphertextB64: string, key: CryptoKey): Promise<string> {
-    // This regex checks if the string is likely base64.
-    // It handles plaintext messages (like "Conversation started") which would otherwise cause 'atob' to fail.
-    const isBase64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(ciphertextB64);
-    if (!isBase64) {
+    // Heuristic: If it doesn't look like base64 or is too short, assume it's plaintext.
+    // This handles old messages like "Conversation started".
+    if (!ciphertextB64 || !/^[A-Za-z0-9+/=]+$/.test(ciphertextB64) || ciphertextB64.length < 24) {
         return ciphertextB64;
     }
 
     try {
-        const ciphertextBytes = Uint8Array.from(atob(ciphertextB64), c => c.charCodeAt(0));
+        const ivAndCiphertext = Uint8Array.from(atob(ciphertextB64), c => c.charCodeAt(0));
         
-        // A valid message must have at least 12 bytes for the IV and 1 byte for content.
-        if (ciphertextBytes.length < 13) {
-            // This could be a very short plaintext message that accidentally looked like base64.
-            return ciphertextB64;
+        // A valid message must have 12 bytes for the IV plus at least 1 byte for content and 16 for the auth tag.
+        if (ivAndCiphertext.length < 29) {
+            return ciphertextB64; // Treat as plaintext
         }
 
-        const iv = ciphertextBytes.slice(0, 12);
-        const encryptedContent = ciphertextBytes.slice(12);
+        const iv = ivAndCiphertext.slice(0, 12);
+        const ciphertext = ivAndCiphertext.slice(12);
 
         const decryptedContent = await crypto.subtle.decrypt(
             { name: 'AES-GCM', iv },
             key,
-            encryptedContent
+            ciphertext
         );
 
         return new TextDecoder().decode(decryptedContent);
-    } catch (e: any) {
-        // This will now robustly catch any error from either `atob` on malformed strings
-        // that slipped past the regex, or from `crypto.subtle.decrypt` on a key/data mismatch.
+    } catch (e) {
+        // This robustly catches errors from atob, slice, or decrypt.
+        // It means the message was either corrupted or encrypted with a different key.
         return "Failed to decrypt message.";
     }
 }
