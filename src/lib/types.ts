@@ -8,6 +8,7 @@ export interface UserProfile {
   isOnline?: boolean;
   lastSeen?: Timestamp;
   createdAt?: Timestamp;
+  unreadCounts?: { [key: string]: number };
 }
 
 export interface Conversation {

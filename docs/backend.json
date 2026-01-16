@@ -27,6 +27,13 @@
           "type": "string",
           "description": "Timestamp of the user's last online activity.",
           "format": "date-time"
+        },
+        "unreadCounts": {
+          "type": "object",
+          "description": "A map of chat IDs (conversation or group) to the number of unread messages for the user in that chat.",
+          "additionalProperties": {
+            "type": "number"
+          }
         }
       },
       "required": [

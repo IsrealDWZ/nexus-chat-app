@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import {
   SidebarProvider,
   Sidebar,
@@ -13,14 +13,14 @@ import {
   SidebarInset,
 } from '@/components/ui/sidebar';
 import { signOut } from 'firebase/auth';
-import { useAuth, useFirestore, useUser, useCollection, useMemoFirebase } from '@/firebase';
+import { useAuth, useFirestore, useUser, useCollection, useMemoFirebase, useDoc } from '@/firebase';
 import UserAvatar from '@/components/user-avatar';
-import { LogOut, MessageSquare, Users, Settings, ArrowLeft } from 'lucide-react';
+import { LogOut, MessageSquare, Users, Settings } from 'lucide-react';
 import { Button } from './ui/button';
 import ChatList from './chat/chat-list';
 import UserList from './chat/user-list';
 import ChatView from './chat/chat-view';
-import { collection, query, where, doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, where, doc, setDoc, serverTimestamp, updateDoc, deleteField } from 'firebase/firestore';
 import ProfileDialog from './chat/profile-dialog';
 import type { Conversation, Group, UserProfile } from '@/lib/types';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -36,6 +36,23 @@ export default function ChatLayout() {
   const [activeChat, setActiveChat] = useState<{ id: string; type: 'conversation' | 'group' } | null>(null);
   const [isProfileDialogOpen, setIsProfileDialogOpen] = useState(false);
   const isMobile = useIsMobile();
+  
+  const currentUserProfileRef = useMemoFirebase(() => {
+    if (!user) return null;
+    return doc(firestore, 'users', user.uid);
+  }, [user, firestore]);
+  const { data: currentUserProfile } = useDoc<UserProfile>(currentUserProfileRef);
+
+  useEffect(() => {
+    if (activeChat && user) {
+        const userDocRef = doc(firestore, 'users', user.uid);
+        updateDoc(userDocRef, {
+            [`unreadCounts.${activeChat.id}`]: deleteField()
+        }).catch(err => {
+            console.error("Failed to clear unread count:", err);
+        });
+    }
+  }, [activeChat, user, firestore]);
 
   const handleSignOut = async () => {
     if (user && firestore) {
@@ -184,6 +201,7 @@ export default function ChatLayout() {
             groups={groups || []}
             usersMap={usersMap}
             isUsersLoading={isUsersLoading}
+            currentUserProfile={currentUserProfile}
           />
         ) : (
           <UserList onChatSelect={handleChatSelect} />
