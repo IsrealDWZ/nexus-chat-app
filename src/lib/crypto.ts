@@ -95,16 +95,10 @@ export async function getConversationKey(
 
     const privateKey = await getStoredPrivateKey(currentUser.uid);
     if (!privateKey) {
-        // This might happen if keys weren't generated properly on login, or were cleared.
-        // We can try to re-generate them here as a fallback.
-        await ensureKeyPair(currentUser, firestore);
-        const newPrivateKey = await getStoredPrivateKey(currentUser.uid);
-        if(!newPrivateKey) {
-             console.error('Failed to get or generate private key.');
-             return null;
-        }
-        // Retry getting the key after ensuring keys exist
-        return getConversationKey(conversationId, otherUserId, currentUser, firestore);
+        // This should not happen if ensureKeyPair was called successfully on login.
+        // If it does, we cannot proceed with creating a shared key.
+        console.error('Private key not found. Cannot derive shared key.');
+        return null;
     }
     
     const otherPublicKey = await fetchPublicKey(firestore, otherUserId);
@@ -158,7 +152,6 @@ export async function decryptMessage(ciphertextB64: string, key: CryptoKey): Pro
         return new TextDecoder().decode(decryptedContent);
     } catch (e: any) {
         // If atob fails, it's likely an old plaintext message.
-        // We check specifically for the error that atob throws on invalid base64.
         if (e instanceof DOMException && e.name === 'InvalidCharacterError') {
             return ciphertextB64; // Return original text, assuming it's plaintext
         }

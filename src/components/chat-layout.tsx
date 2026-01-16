@@ -110,11 +110,17 @@ export default function ChatLayout() {
     if (user) {
         ids.delete(user.uid);
     }
-    return Array.from(ids);
+    return Array.from(ids).sort();
   }, [allConversations, groups, user]);
 
   const usersQuery = useMemoFirebase(() => {
       if (!firestore || allMemberIds.length === 0) return null;
+      // Firestore 'in' queries are limited to 30 items.
+      // For a production app, this would need pagination or a different query strategy.
+      if (allMemberIds.length > 30) {
+        console.warn(`Querying for ${allMemberIds.length} users, which exceeds Firestore's limit of 30 for 'in' queries. The user list may be incomplete.`);
+        return query(collection(firestore, 'users'), where('uid', 'in', allMemberIds.slice(0, 30)));
+      }
       return query(collection(firestore, 'users'), where('uid', 'in', allMemberIds));
   }, [firestore, allMemberIds]);
 
