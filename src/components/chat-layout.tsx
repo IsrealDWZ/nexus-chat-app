@@ -17,37 +17,20 @@ import { useAuth, useFirestore, useUser, useCollection, useMemoFirebase } from '
 import UserAvatar from '@/components/user-avatar';
 import { LogOut, MessageSquare, Users, Settings } from 'lucide-react';
 import { Button } from './ui/button';
-import { useRouter } from 'next/navigation';
 import ChatList from './chat/chat-list';
 import UserList from './chat/user-list';
 import ChatView from './chat/chat-view';
 import { collection, query, where, doc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu';
 import ProfileDialog from './chat/profile-dialog';
+import type { Conversation, Group, UserProfile } from '@/lib/types';
+
 
 type ActiveTab = 'chats' | 'contacts';
-
-interface Conversation {
-    id: string;
-    members: string[];
-    lastMessage?: string;
-    updatedAt: any;
-}
-
-interface Group {
-    id: string;
-    name: string;
-    members: string[];
-    createdAt: any;
-    ownerId: string;
-    archived?: boolean;
-}
 
 export default function ChatLayout() {
   const { user } = useUser();
   const auth = useAuth();
   const firestore = useFirestore();
-  const router = useRouter();
   const [activeTab, setActiveTab] = useState<ActiveTab>('chats');
   const [activeChat, setActiveChat] = useState<{ id: string; type: 'conversation' | 'group' } | null>(null);
   const [isProfileDialogOpen, setIsProfileDialogOpen] = useState(false);
@@ -55,14 +38,12 @@ export default function ChatLayout() {
   const handleSignOut = async () => {
     if (user && firestore) {
       const userDocRef = doc(firestore, 'users', user.uid);
-      // Explicitly await the update to ensure it completes before sign-out and navigation.
       await setDoc(userDocRef, {
           isOnline: false,
           lastSeen: serverTimestamp(),
       }, { merge: true });
     }
     await signOut(auth);
-    // The redirect is handled by the AuthProvider, so this is no longer needed here.
   };
 
   const handleChatSelect = (id: string, type: 'conversation' | 'group') => {
@@ -89,7 +70,37 @@ export default function ChatLayout() {
     );
   }, [user, firestore]);
   const { data: groups } = useCollection<Group>(groupsQuery);
+  
+  const allMemberIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (conversations) {
+        conversations.forEach(c => c.members.forEach(id => ids.add(id)));
+    }
+    if (groups) {
+        groups.forEach(g => g.members.forEach(id => ids.add(id)));
+    }
+    if (user) {
+        ids.delete(user.uid);
+    }
+    return Array.from(ids);
+  }, [conversations, groups, user]);
 
+  const usersQuery = useMemoFirebase(() => {
+      if (!firestore || allMemberIds.length === 0) return null;
+      // Firestore 'in' queries are limited to 30 items in a single query.
+      // For a production app with many users, this would need to be chunked.
+      return query(collection(firestore, 'users'), where('uid', 'in', allMemberIds));
+  }, [firestore, allMemberIds]);
+
+  const { data: allUsers, isLoading: isUsersLoading } = useCollection<UserProfile>(usersQuery);
+
+  const usersMap = useMemo(() => {
+      const map = new Map<string, UserProfile>();
+      if (allUsers) {
+          allUsers.forEach(u => map.set(u.uid, u));
+      }
+      return map;
+  }, [allUsers]);
 
   const activeChatDetails = useMemo(() => {
     if (!activeChat) return null;
@@ -155,7 +166,14 @@ export default function ChatLayout() {
             </SidebarMenu>
 
              {activeTab === 'chats' ? (
-                <ChatList onChatSelect={handleChatSelect} activeChatId={activeChat?.id} conversations={conversations || []} groups={groups || []} />
+                <ChatList 
+                    onChatSelect={handleChatSelect} 
+                    activeChatId={activeChat?.id} 
+                    conversations={conversations || []} 
+                    groups={groups || []}
+                    usersMap={usersMap}
+                    isUsersLoading={isUsersLoading}
+                />
              ) : (
                 <UserList onChatSelect={handleChatSelect} />
              )}
@@ -176,6 +194,8 @@ export default function ChatLayout() {
             chatName={activeChatDetails?.name}
             chatOwnerId={activeChatDetails?.ownerId}
             isArchived={activeChatDetails?.isArchived}
+            usersMap={usersMap}
+            isUsersLoading={isUsersLoading}
         />
       </SidebarInset>
       <ProfileDialog isOpen={isProfileDialogOpen} onOpenChange={setIsProfileDialogOpen} />

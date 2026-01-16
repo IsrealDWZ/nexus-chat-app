@@ -3,6 +3,7 @@ import { MessageSquare } from 'lucide-react';
 import ChatHeader from './chat-header';
 import MessageInput from './message-input';
 import MessageList from './message-list';
+import type { UserProfile } from '@/lib/types';
 
 interface ChatViewProps {
   chatId: string | null;
@@ -11,13 +12,15 @@ interface ChatViewProps {
   chatName?: string;
   chatOwnerId?: string;
   isArchived?: boolean;
+  usersMap: Map<string, UserProfile>;
+  isUsersLoading: boolean;
 }
 
-export default function ChatView({ chatId, chatType, chatMembers, chatName, chatOwnerId, isArchived }: ChatViewProps) {
+export default function ChatView({ chatId, chatType, chatMembers, chatName, chatOwnerId, isArchived, usersMap, isUsersLoading }: ChatViewProps) {
     if (!chatId || !chatType) {
         return (
             <div className="flex h-full flex-col">
-                <ChatHeader type="conversation" chatId="" />
+                <ChatHeader type="conversation" chatId="" usersMap={usersMap} isUsersLoading={isUsersLoading} />
                 <main className="flex flex-1 items-center justify-center bg-background/70 text-muted-foreground">
                     <div className='text-center'>
                         <MessageSquare className='mx-auto h-12 w-12 text-gray-400' />
@@ -38,6 +41,8 @@ export default function ChatView({ chatId, chatType, chatMembers, chatName, chat
                 name={chatName}
                 ownerId={chatOwnerId}
                 isArchived={isArchived}
+                usersMap={usersMap}
+                isUsersLoading={isUsersLoading}
              />
             <MessageList chatId={chatId} chatType={chatType} />
             <MessageInput chatId={chatId} chatType={chatType} disabled={isArchived} />

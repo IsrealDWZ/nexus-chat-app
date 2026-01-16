@@ -1,31 +1,18 @@
 'use client';
 
 import { useMemo } from 'react';
-import type { User } from 'firebase/auth';
-import { useCollection, useFirestore, useUser, useMemoFirebase } from '@/firebase';
-import { collection, query, where } from 'firebase/firestore';
+import { useUser } from '@/firebase';
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarMenuSkeleton, useSidebar } from '@/components/ui/sidebar';
 import UserAvatar from '@/components/user-avatar';
+import type { Conversation, Group, UserProfile } from '@/lib/types';
 
 interface ChatListProps {
   onChatSelect: (id: string, type: 'conversation' | 'group') => void;
   activeChatId?: string;
   conversations: Conversation[];
   groups: Group[];
-}
-
-interface Conversation {
-    id: string;
-    members: string[];
-    lastMessage?: string;
-    updatedAt: any;
-}
-
-interface Group {
-    id: string;
-    name: string;
-    members: string[];
-    createdAt: any;
+  usersMap: Map<string, UserProfile>;
+  isUsersLoading: boolean;
 }
 
 const ChatListItem = ({ chat, type, isActive, onSelect, currentUser, otherUser }: any) => {
@@ -63,9 +50,8 @@ const ChatListItem = ({ chat, type, isActive, onSelect, currentUser, otherUser }
 };
 
 
-export default function ChatList({ onChatSelect, activeChatId, conversations, groups }: ChatListProps) {
+export default function ChatList({ onChatSelect, activeChatId, conversations, groups, usersMap, isUsersLoading }: ChatListProps) {
   const { user, isUserLoading: authLoading } = useUser();
-  const firestore = useFirestore();
   
   const sortedConversations = useMemo(() => {
     if (!conversations) return [];
@@ -77,25 +63,7 @@ export default function ChatList({ onChatSelect, activeChatId, conversations, gr
       return [...groups].sort((a,b) => b.createdAt?.toMillis() - a.createdAt?.toMillis());
   }, [groups]);
 
-  const otherMemberIds = useMemo(() => {
-    if(!conversations || !user) return [];
-    return conversations.map(c => c.members.find(m => m !== user.uid)).filter(Boolean) as string[];
-  }, [conversations, user]);
-
-  const usersQuery = useMemoFirebase(() => {
-    if(otherMemberIds.length === 0 || !firestore) return null;
-    return query(collection(firestore, 'users'), where('uid', 'in', otherMemberIds));
-  }, [otherMemberIds, firestore]);
-
-  const { data: otherUsersData, isLoading: usersLoading } = useCollection<User>(usersQuery);
-
-  const otherUsersMap = useMemo(() => {
-    if(!otherUsersData) return new Map();
-    return new Map(otherUsersData.map(u => [u.uid, u]));
-  }, [otherUsersData]);
-
-
-  if (authLoading || usersLoading) {
+  if (authLoading || isUsersLoading) {
     return (
       <div className="p-2 space-y-2 mt-4">
         <SidebarMenuSkeleton showIcon />
@@ -123,7 +91,7 @@ export default function ChatList({ onChatSelect, activeChatId, conversations, gr
         {/* Render Private Conversations */}
         {sortedConversations && sortedConversations.map(convo => {
             const otherUserId = convo.members.find(uid => uid !== user?.uid);
-            const otherUser = otherUserId ? otherUsersMap.get(otherUserId) : null;
+            const otherUser = otherUserId ? usersMap.get(otherUserId) : null;
             return (
                  <ChatListItem
                     key={convo.id}

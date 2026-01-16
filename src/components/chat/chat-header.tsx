@@ -1,9 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import type { User } from 'firebase/auth';
-import { useAuth, useCollection, useFirestore, useUser, useMemoFirebase } from '@/firebase';
-import { collection, query, where, doc, updateDoc, arrayRemove, serverTimestamp } from 'firebase/firestore';
+import { useUser } from '@/firebase';
+import { doc, updateDoc, arrayRemove, serverTimestamp } from 'firebase/firestore';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import UserAvatar from '@/components/user-avatar';
 import { Skeleton } from '../ui/skeleton';
@@ -13,6 +12,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import ManageMembersDialog from './manage-members-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '../ui/alert-dialog';
+import type { UserProfile } from '@/lib/types';
+import { useFirestore } from '@/firebase';
 
 interface ChatHeaderProps {
   type: 'conversation' | 'group';
@@ -21,9 +22,11 @@ interface ChatHeaderProps {
   name?: string;
   ownerId?: string;
   isArchived?: boolean;
+  usersMap: Map<string, UserProfile>;
+  isUsersLoading: boolean;
 }
 
-export default function ChatHeader({ type, chatId, members, name, ownerId, isArchived }: ChatHeaderProps) {
+export default function ChatHeader({ type, chatId, members, name, ownerId, isArchived, usersMap, isUsersLoading }: ChatHeaderProps) {
   const { user: currentUser } = useUser();
   const firestore = useFirestore();
   const { toast } = useToast();
@@ -34,14 +37,11 @@ export default function ChatHeader({ type, chatId, members, name, ownerId, isArc
     return members.find(uid => uid !== currentUser.uid);
   }, [type, members, currentUser]);
 
-  const usersRef = useMemo(() => firestore ? collection(firestore, 'users') : null, [firestore]);
-  const otherUserQuery = useMemoFirebase(() => {
-    if (!otherMemberId || !usersRef) return null;
-    return query(usersRef, where('uid', '==', otherMemberId));
-  }, [otherMemberId, usersRef]);
+  const otherUser = useMemo(() => {
+    if (!otherMemberId || !usersMap) return null;
+    return usersMap.get(otherMemberId);
+  }, [otherMemberId, usersMap]);
 
-  const { data: otherUserData, isLoading: isUserLoading } = useCollection<User>(otherUserQuery);
-  const otherUser = otherUserData?.[0];
 
   const isGroupOwner = useMemo(() => {
     return type === 'group' && currentUser?.uid === ownerId;
@@ -108,7 +108,7 @@ export default function ChatHeader({ type, chatId, members, name, ownerId, isArc
             </div>
             
             {type === 'conversation' ? (
-                 isUserLoading || !otherUser ? (
+                 isUsersLoading || !otherUser ? (
                     <div className="flex items-center gap-3">
                         <Skeleton className="h-10 w-10 rounded-full" />
                         <div className="space-y-1">
@@ -122,7 +122,7 @@ export default function ChatHeader({ type, chatId, members, name, ownerId, isArc
                         <div className="flex flex-col">
                             <span className="font-semibold">{otherUser.displayName}</span>
                             <span className="text-xs text-muted-foreground">
-                                {otherUser.isOnline ? 'Online' : `Last seen ${new Date(otherUser.lastSeen).toLocaleTimeString()}`}
+                                {otherUser.isOnline ? 'Online' : `Last seen ${otherUser.lastSeen ? new Date(otherUser.lastSeen.toDate()).toLocaleTimeString() : 'recently'}`}
                             </span>
                         </div>
                     </>
