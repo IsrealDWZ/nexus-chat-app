@@ -7,7 +7,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { useAuth, useFirestore } from '@/firebase';
 
 import { Button } from '@/components/ui/button';
@@ -61,7 +61,7 @@ export default function SignupPage() {
         email: user.email,
         photoURL: null,
         isOnline: true,
-        createdAt: new Date().toISOString(),
+        createdAt: serverTimestamp(),
       });
       
       router.push('/');
