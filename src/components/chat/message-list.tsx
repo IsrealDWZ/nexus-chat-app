@@ -1,35 +1,31 @@
 'use client';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCollection, useFirestore, useUser, useMemoFirebase } from '@/firebase';
-import { collection, orderBy, query, doc, updateDoc, arrayUnion, serverTimestamp, where } from 'firebase/firestore';
+import { collection, orderBy, query, doc, updateDoc, arrayUnion, serverTimestamp, where, runTransaction } from 'firebase/firestore';
 import { cn } from '@/lib/utils';
 import UserAvatar from '@/components/user-avatar';
 import { Skeleton } from '../ui/skeleton';
 import { format } from 'date-fns';
 import { Button } from '../ui/button';
-import { Trash2, Check, CheckCheck } from 'lucide-react';
+import { Trash2, Check, CheckCheck, SmilePlus } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '../ui/alert-dialog';
+import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
+import type { Message, UserProfile } from '@/lib/types';
 
-
-interface Message {
-  id: string;
-  senderId: string;
-  text: string;
-  timestamp: any;
-  readBy: string[];
-  deleted?: boolean;
-}
 
 interface MessageListProps {
   chatId: string;
   chatType: 'conversation' | 'group';
 }
 
-function MessageBubble({ message, isOwnMessage, sender, chatType, chatId }: any) {
+function MessageBubble({ message, isOwnMessage, sender, chatType, chatId }: { message: Message, isOwnMessage: boolean, sender?: UserProfile, chatType: 'conversation' | 'group', chatId: string }) {
     const { user } = useUser();
     const firestore = useFirestore();
     const { toast } = useToast();
+    const [popoverOpen, setPopoverOpen] = useState(false);
+    const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+    
     const timestamp = message.timestamp?.toDate();
     const formattedTime = timestamp ? format(timestamp, 'p') : 'Sending...';
 
@@ -38,6 +34,59 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId }: any)
         // A message is read if at least one person who is NOT the sender has read it.
         return message.readBy.some((readerId: string) => readerId !== user.uid);
     }, [message.readBy, user, isOwnMessage]);
+
+    const handleReaction = async (emoji: string) => {
+        if (!user) return;
+        const messageRef = doc(firestore, `${chatType}s/${chatId}/messages`, message.id);
+        try {
+            await runTransaction(firestore, async (transaction) => {
+                const messageDoc = await transaction.get(messageRef);
+                if (!messageDoc.exists()) return;
+
+                const data = messageDoc.data();
+                const reactions = data.reactions || {};
+                let existingReactionEmoji: string | null = null;
+                
+                // Find if user has an existing reaction
+                for (const key in reactions) {
+                    if (reactions[key].includes(user.uid)) {
+                        existingReactionEmoji = key;
+                        break;
+                    }
+                }
+
+                // If user clicked the same emoji they already reacted with, remove it (toggle off)
+                if (existingReactionEmoji === emoji) {
+                    reactions[emoji] = reactions[emoji].filter((uid: string) => uid !== user.uid);
+                    if (reactions[emoji].length === 0) {
+                        delete reactions[emoji];
+                    }
+                } else {
+                    // If user reacted with a different emoji, or has no reaction yet
+                    // Remove old reaction if it exists
+                    if (existingReactionEmoji) {
+                        reactions[existingReactionEmoji] = reactions[existingReactionEmoji].filter((uid: string) => uid !== user.uid);
+                        if (reactions[existingReactionEmoji].length === 0) {
+                            delete reactions[existingReactionEmoji];
+                        }
+                    }
+                    // Add new reaction
+                    if (!reactions[emoji]) {
+                        reactions[emoji] = [];
+                    }
+                    reactions[emoji].push(user.uid);
+                }
+
+                transaction.update(messageRef, { reactions });
+            });
+        } catch (error: any) {
+            toast({
+                variant: "destructive",
+                title: "Error",
+                description: "Could not apply reaction. " + error.message,
+            })
+        }
+    };
 
     const handleDeleteMessage = async () => {
       if (!user || message.senderId !== user.uid) return;
@@ -75,56 +124,106 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId }: any)
     }
 
     return (
-      <div className={cn('group flex items-end gap-2', isOwnMessage ? 'justify-end' : 'justify-start')}>
-        {!isOwnMessage && sender && (
-          <UserAvatar user={sender} className="h-8 w-8" />
-        )}
-        <div
-          className={cn(
-            'max-w-xs rounded-lg p-3 md:max-w-md',
-            isOwnMessage
-              ? 'rounded-br-none bg-primary text-primary-foreground'
-              : 'rounded-bl-none bg-card'
+      <div className="space-y-1">
+        <div className={cn('group flex items-end gap-2', isOwnMessage ? 'justify-end' : 'justify-start')}>
+          {!isOwnMessage && sender && (
+            <UserAvatar user={sender} className="h-8 w-8" />
           )}
-        >
-          <div className="flex items-end gap-2">
-            <p className="text-sm break-words">{message.text}</p>
-            <div className="flex-shrink-0 self-end">
-                <div className="flex items-center gap-1">
-                    <p className={cn('text-xs', isOwnMessage ? 'text-primary-foreground/70' : 'text-muted-foreground')}>
-                        {formattedTime}
-                    </p>
-                    {isOwnMessage && timestamp && (
-                        isRead ? (
-                            <CheckCheck className="h-4 w-4 text-sky-400" />
-                        ) : (
-                            <Check className="h-4 w-4 text-muted-foreground" />
-                        )
-                    )}
-                </div>
+          <div
+            className={cn(
+              'max-w-xs rounded-lg p-3 md:max-w-md',
+              isOwnMessage
+                ? 'rounded-br-none bg-primary text-primary-foreground'
+                : 'rounded-bl-none bg-card'
+            )}
+          >
+            <div className="flex items-end gap-2">
+              <p className="text-sm break-words">{message.text}</p>
+              <div className="flex-shrink-0 self-end">
+                  <div className="flex items-center gap-1">
+                      <p className={cn('text-xs', isOwnMessage ? 'text-primary-foreground/70' : 'text-muted-foreground')}>
+                          {formattedTime}
+                      </p>
+                      {isOwnMessage && timestamp && (
+                          isRead ? (
+                              <CheckCheck className="h-4 w-4 text-sky-400" />
+                          ) : (
+                              <Check className="h-4 w-4 text-muted-foreground" />
+                          )
+                      )}
+                  </div>
+              </div>
             </div>
           </div>
+          <div className="flex self-start opacity-0 group-hover:opacity-100 transition-opacity">
+              <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
+                  <PopoverTrigger asChild>
+                      <Button variant="ghost" size="icon" className="h-6 w-6">
+                          <SmilePlus className="h-4 w-4" />
+                          <span className="sr-only">Add Reaction</span>
+                      </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-1">
+                      <div className="flex gap-1">
+                          {EMOJIS.map(emoji => (
+                              <Button
+                                  key={emoji}
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-lg rounded-full"
+                                  onClick={() => {
+                                      handleReaction(emoji);
+                                      setPopoverOpen(false);
+                                  }}
+                              >
+                                  {emoji}
+                              </Button>
+                          ))}
+                      </div>
+                  </PopoverContent>
+              </Popover>
+              {isOwnMessage && (
+                  <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                          <Button variant="ghost" size="icon" className="h-6 w-6">
+                              <Trash2 className="h-4 w-4" />
+                          </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                          <AlertDialogHeader>
+                              <AlertDialogTitle>Delete this message?</AlertDialogTitle>
+                              <AlertDialogDescription>
+                                  This action cannot be undone. The message will be removed for everyone.
+                              </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                              <AlertDialogCancel>Cancel</AlertDialogCancel>
+                              <AlertDialogAction onClick={handleDeleteMessage} className="bg-destructive hover:bg-destructive/90">Delete</AlertDialogAction>
+                          </AlertDialogFooter>
+                      </AlertDialogContent>
+                  </AlertDialog>
+              )}
+          </div>
         </div>
-         {isOwnMessage && (
-            <AlertDialog>
-                <AlertDialogTrigger asChild>
-                    <Button variant="ghost" size="icon" className="h-6 w-6 opacity-0 group-hover:opacity-100">
-                        <Trash2 className="h-4 w-4" />
-                    </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Delete this message?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            This action cannot be undone. The message will be removed for everyone.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={handleDeleteMessage} className="bg-destructive hover:bg-destructive/90">Delete</AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+
+        {message.reactions && Object.keys(message.reactions).length > 0 && (
+          <div className={cn("flex gap-1 py-1", isOwnMessage ? "justify-end pr-8" : "justify-start pl-10")}>
+            {Object.entries(message.reactions).map(([emoji, uids]) => (
+              uids.length > 0 && (
+                <button
+                  key={emoji}
+                  onClick={() => handleReaction(emoji)}
+                  className={cn(
+                    "flex items-center gap-1 rounded-full border bg-card px-2 py-0.5 text-xs shadow-sm transition-colors",
+                    uids.includes(user?.uid) ? "bg-primary/20 border-primary" : "hover:bg-accent"
+                  )}
+                >
+                  <span>{emoji}</span>
+                  <span>{uids.length}</span>
+                </button>
+              )
+            ))}
+          </div>
         )}
       </div>
     );
@@ -145,7 +244,14 @@ export default function MessageList({ chatId, chatType }: MessageListProps) {
   
   const senderIds = useMemo(() => {
     if (!messages) return [];
-    return [...new Set(messages.map(m => m.senderId))];
+    const allIds = new Set(messages.map(m => m.senderId));
+    // also get reactor IDs
+    messages.forEach(m => {
+        if(m.reactions){
+            Object.values(m.reactions).forEach(uids => uids.forEach(uid => allIds.add(uid)))
+        }
+    })
+    return [...allIds];
   }, [messages]);
 
   const usersQuery = useMemoFirebase(() => {
@@ -153,10 +259,10 @@ export default function MessageList({ chatId, chatType }: MessageListProps) {
     return query(collection(firestore, 'users'), where('uid', 'in', senderIds));
   }, [senderIds, firestore]);
 
-  const { data: senders, isLoading: areSendersLoading } = useCollection(usersQuery);
+  const { data: senders, isLoading: areSendersLoading } = useCollection<UserProfile>(usersQuery);
 
   const sendersMap = useMemo(() => {
-    if (!senders) return new Map();
+    if (!senders) return new Map<string, UserProfile>();
     return new Map(senders.map(s => [s.uid, s]));
   }, [senders]);
 
@@ -193,7 +299,7 @@ export default function MessageList({ chatId, chatType }: MessageListProps) {
 
   return (
     <main className="flex-1 overflow-y-auto p-4">
-      <div className="space-y-6">
+      <div className="space-y-4">
         {messages && messages.map((message) => (
           <MessageBubble
             key={message.id}

@@ -28,3 +28,18 @@ export interface Group {
   archivedAt?: Timestamp;
   archivedBy?: string;
 }
+
+export interface Message {
+  id: string;
+  senderId: string;
+  text: string;
+  timestamp: Timestamp;
+  readBy: string[];
+  deleted?: boolean;
+  deletedAt?: Timestamp;
+  deletedBy?: string;
+  reactions?: { [key: string]: string[] };
+}
+
+export type ConversationMessage = Message;
+export type GroupMessage = Message;

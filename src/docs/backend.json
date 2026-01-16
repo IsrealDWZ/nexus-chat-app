@@ -124,6 +124,16 @@
         "deletedBy": {
             "type": "string",
             "description": "The UID of the user who deleted the message."
+        },
+        "reactions": {
+          "type": "object",
+          "description": "A map of emoji reactions to a list of user UIDs.",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
         }
       },
       "required": [
@@ -207,6 +217,16 @@
         "deletedBy": {
             "type": "string",
             "description": "The UID of the user who deleted the message."
+        },
+        "reactions": {
+          "type": "object",
+          "description": "A map of emoji reactions to a list of user UIDs.",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
         }
       },
       "required": [
