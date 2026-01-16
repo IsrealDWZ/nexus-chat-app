@@ -42,6 +42,20 @@ export default function ChatHeader({ type, chatId, members, name, ownerId, isArc
     return usersMap.get(otherMemberId);
   }, [otherMemberId, usersMap]);
 
+  const statusText = useMemo(() => {
+    if (!otherUser) return '';
+    // Backward compatibility: check for old 'status' field as well as new 'isOnline' field.
+    const isUserOnline = otherUser.isOnline === true || (otherUser as any).status === 'online';
+    if (isUserOnline) {
+      return 'Online';
+    }
+    const lastSeenDate = otherUser.lastSeen?.toDate();
+    if (lastSeenDate) {
+      return `Last seen ${new Date(lastSeenDate).toLocaleTimeString()}`;
+    }
+    return 'Offline';
+  }, [otherUser]);
+
 
   const isGroupOwner = useMemo(() => {
     return type === 'group' && currentUser?.uid === ownerId;
@@ -122,7 +136,7 @@ export default function ChatHeader({ type, chatId, members, name, ownerId, isArc
                         <div className="flex flex-col">
                             <span className="font-semibold">{otherUser.displayName}</span>
                             <span className="text-xs text-muted-foreground">
-                                {otherUser.isOnline ? 'Online' : `Last seen ${otherUser.lastSeen ? new Date(otherUser.lastSeen.toDate()).toLocaleTimeString() : 'recently'}`}
+                                {statusText}
                             </span>
                         </div>
                     </>

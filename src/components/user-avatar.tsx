@@ -1,3 +1,5 @@
+'use client';
+
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { PlaceHolderImages } from '@/lib/placeholder-images';
 
@@ -27,13 +29,16 @@ export default function UserAvatar({ user, className }: UserAvatarProps) {
   const avatarUrl = user.photoURL || defaultAvatar?.imageUrl || '';
   const avatarHint = user.photoURL ? '' : defaultAvatar?.imageHint || 'avatar person';
 
+  // Backward compatibility: check for old 'status' field as well as new 'isOnline' field.
+  const isUserOnline = user.isOnline === true || (user as any).status === 'online';
+
   return (
     <div className="relative shrink-0">
       <Avatar className={className}>
         <AvatarImage src={avatarUrl} alt={user.displayName || 'User'} data-ai-hint={avatarHint} />
         <AvatarFallback>{getInitials(user.displayName)}</AvatarFallback>
       </Avatar>
-      {user.isOnline && (
+      {isUserOnline && (
         <span className="absolute bottom-0 right-0 block h-2.5 w-2.5 rounded-full bg-green-500 ring-2 ring-background" />
       )}
     </div>
