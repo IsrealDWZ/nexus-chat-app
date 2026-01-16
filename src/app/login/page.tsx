@@ -1,15 +1,14 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import {
   signInWithEmailAndPassword,
-  signInWithRedirect,
+  signInWithPopup,
   GoogleAuthProvider,
-  getRedirectResult,
 } from 'firebase/auth';
 import { useAuth } from '@/firebase';
 
@@ -28,7 +27,7 @@ const formSchema = z.object({
 export default function LoginPage() {
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
-  const [isGoogleLoading, setIsGoogleLoading] = useState(true); // Start true to handle redirect
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const auth = useAuth();
 
   const form = useForm<z.infer<typeof formSchema>>({
@@ -38,27 +37,6 @@ export default function LoginPage() {
       password: '',
     },
   });
-
-  useEffect(() => {
-    if (!auth) return;
-
-    const processRedirect = async () => {
-      try {
-        await getRedirectResult(auth);
-        // If result is not null, onAuthStateChanged in AuthProvider will handle everything.
-        // If result is null, it means no redirect was in progress.
-        setIsGoogleLoading(false);
-      } catch (error: any) {
-        toast({
-          variant: 'destructive',
-          title: 'Google Sign-In Failed',
-          description: error.message,
-        });
-        setIsGoogleLoading(false);
-      }
-    };
-    processRedirect();
-  }, [auth, toast]);
 
   const onSubmit = async (values: z.infer<typeof formSchema>) => {
     if (!auth) return;
@@ -81,13 +59,15 @@ export default function LoginPage() {
     setIsGoogleLoading(true);
     const provider = new GoogleAuthProvider();
     try {
-      await signInWithRedirect(auth, provider);
+      await signInWithPopup(auth, provider);
+      // On success, AuthProvider will detect the new user state and redirect automatically.
     } catch (error: any) {
       toast({
         variant: 'destructive',
         title: 'Google Sign-In Failed',
         description: error.message,
       });
+    } finally {
       setIsGoogleLoading(false);
     }
   };
@@ -143,7 +123,7 @@ export default function LoginPage() {
             </div>
           </div>
           <Button variant="outline" className="w-full" onClick={handleGoogleSignIn} disabled={isLoading || isGoogleLoading}>
-             {isGoogleLoading ? 'Redirecting...' : (
+             {isGoogleLoading ? 'Signing in...' : (
                 <>
                     <svg className="mr-2 h-4 w-4" aria-hidden="true" focusable="false" role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 488 512">
                         <path fill="currentColor" d="M488 261.8C488 403.3 381.5 512 244 512 111.3 512 0 398.7 0 256S111.3 0 244 0c73 0 135.3 28.5 182.2 73.8l-67.6 66.2C324.3 102.3 287.4 83 244 83 157.5 83 86.8 154.4 86.8 240.5s70.7 157.5 157.2 157.5c60.3 0 100.2-25.2 122.2-46.8 17-17 29.5-42.3 33.8-74.5h-156V261.8h245.9c1.3 14.7 2.1 29.8 2.1 45.9z"></path>
