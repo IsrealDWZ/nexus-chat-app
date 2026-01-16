@@ -11,19 +11,54 @@ import {
   signInWithRedirect,
   GoogleAuthProvider,
   getRedirectResult,
+  type User,
 } from 'firebase/auth';
-import { useAuth } from '@/firebase';
+import { useAuth, useFirestore } from '@/firebase';
+import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
+import { ensureKeyPair } from '@/lib/crypto';
 
 const formSchema = z.object({
   email: z.string().email({ message: 'Please enter a valid email.' }),
   password: z.string().min(1, { message: 'Password is required.' }),
 });
+
+// This function creates a user profile ONLY if one doesn't already exist.
+// It's critical for the Google Redirect flow to ensure new users get a profile doc.
+const syncUserProfileOnLogin = async (user: User, firestore: any) => {
+  if (!user || !firestore) return;
+  const userDocRef = doc(firestore, 'users', user.uid);
+  try {
+    const userDoc = await getDoc(userDocRef);
+    if (!userDoc.exists()) {
+      // User is new, create the document with all info from Google/Auth
+      await setDoc(userDocRef, {
+        uid: user.uid,
+        displayName: user.displayName,
+        email: user.email,
+        photoURL: user.photoURL,
+        isOnline: true,
+        createdAt: serverTimestamp(),
+        lastSeen: serverTimestamp(),
+        unreadCounts: {},
+      });
+      // Also ensure keypair is created for new users
+      await ensureKeyPair(user, firestore);
+    }
+    // If user already exists, we do nothing here.
+    // The AuthProvider's own sync will handle updating the `isOnline` status.
+  } catch (error) {
+    console.error("Error creating user profile on login:", error);
+    // This is a critical error but we'll let the user proceed.
+    // The AuthProvider might recover this, or they'll have a degraded experience.
+  }
+};
+
 
 export default function LoginPage() {
   const router = useRouter();
@@ -31,6 +66,7 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(true); // Start true to handle redirect
   const auth = useAuth();
+  const firestore = useFirestore();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -41,20 +77,19 @@ export default function LoginPage() {
   });
 
   useEffect(() => {
-    if (!auth) return;
+    if (!auth || !firestore) return;
 
     const processRedirect = async () => {
       try {
         const result = await getRedirectResult(auth);
         if (result) {
-          // Auth state will be handled by AuthProvider's onAuthStateChanged.
-          // AuthProvider will also handle profile sync and redirect to '/'.
-          // We just need to stay on this page and show a loading indicator.
-          // isGoogleLoading is already true, which is what we want.
-          // The router.push will be handled by the AuthProvider.
+          // A user has signed in via redirect.
+          // Create their profile if they are new, then redirect.
+          await syncUserProfileOnLogin(result.user, firestore);
+          router.push('/');
         } else {
-          // No redirect result, user is on the login page normally.
-          setIsGoogleLoading(false); 
+          // No redirect in progress, so we're not loading for Google.
+          setIsGoogleLoading(false);
         }
       } catch (error: any) {
         toast({
@@ -66,21 +101,21 @@ export default function LoginPage() {
       }
     };
     processRedirect();
-  }, [auth, toast]);
+  }, [auth, firestore, router, toast]);
 
   const onSubmit = async (values: z.infer<typeof formSchema>) => {
     setIsLoading(true);
     try {
       await signInWithEmailAndPassword(auth, values.email, values.password);
-      // AuthProvider will handle the redirect
+      // On success, redirect. AuthProvider will handle the 'isOnline' update.
+      router.push('/');
     } catch (error: any) {
       toast({
         variant: 'destructive',
         title: 'Login Failed',
         description: error.message,
       });
-    } finally {
-      setIsLoading(false);
+      setIsLoading(false); // Only set to false on error
     }
   };
 

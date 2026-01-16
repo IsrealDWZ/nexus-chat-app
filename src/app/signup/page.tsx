@@ -7,13 +7,16 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
-import { useAuth } from '@/firebase';
+import { useAuth, useFirestore } from '@/firebase';
+import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
+import { ensureKeyPair } from '@/lib/crypto';
 
 const formSchema = z
   .object({
@@ -32,6 +35,7 @@ export default function SignupPage() {
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
   const auth = useAuth();
+  const firestore = useFirestore();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -44,26 +48,46 @@ export default function SignupPage() {
   });
 
   const onSubmit = async (values: z.infer<typeof formSchema>) => {
+    if (!firestore) {
+        toast({ variant: 'destructive', title: 'Database not available', description: 'Please try again later.' });
+        return;
+    }
     setIsLoading(true);
     try {
       const userCredential = await createUserWithEmailAndPassword(auth, values.email, values.password);
       const user = userCredential.user;
 
-      // This is still needed to set the display name on the Auth user object itself.
-      // AuthProvider will use this user object to create the Firestore doc.
+      // This updates the user's profile on the Firebase Auth object.
       await updateProfile(user, {
         displayName: values.displayName,
       });
       
-      // AuthProvider will handle creating the user document in Firestore and redirecting.
+      // Explicitly create the user document in Firestore.
+      const userDocRef = doc(firestore, 'users', user.uid);
+      await setDoc(userDocRef, {
+        uid: user.uid,
+        displayName: values.displayName,
+        email: user.email,
+        photoURL: user.photoURL, // will be null, but that's correct
+        isOnline: true,
+        createdAt: serverTimestamp(),
+        lastSeen: serverTimestamp(),
+        unreadCounts: {},
+      });
+
+      // Ensure crypto keys are generated for the new user.
+      await ensureKeyPair(user, firestore);
+
+      // Now that the user is created and profile exists, redirect to the main app.
+      router.push('/');
+
     } catch (error: any) {
       toast({
         variant: 'destructive',
         title: 'Sign Up Failed',
         description: error.message,
       });
-    } finally {
-      setIsLoading(false);
+      setIsLoading(false); // Only set to false on error
     }
   };
 

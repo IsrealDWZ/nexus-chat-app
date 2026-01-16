@@ -65,59 +65,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     if (!user && !isPublicRoute) {
       router.push('/login');
-    } else if (user && isPublicRoute) {
-      router.push('/');
     }
+    // We no longer redirect if user is on a public route.
+    // The login/signup pages will handle redirecting away on success.
   }, [user, loading, pathname, router]);
   
   useEffect(() => {
+    // This effect is for maintaining presence status for an active session.
     if (!user || !firestore) return;
   
     const userDocRef = doc(firestore, 'users', user.uid);
 
-    const syncUserProfile = async () => {
+    const updateUserStatus = async () => {
       try {
-        const userDoc = await getDoc(userDocRef);
-
-        const profileData = {
-            displayName: user.displayName,
-            email: user.email,
-            photoURL: user.photoURL,
-        };
-
-        if (userDoc.exists()) {
-          // If user exists, update their online status and sync profile info
-          await updateDoc(userDocRef, {
-            ...profileData,
+        // We only update the online status here. Profile creation is handled
+        // by the login/signup pages to avoid race conditions.
+        await updateDoc(userDocRef, {
             isOnline: true,
             lastSeen: serverTimestamp(),
-          });
-        } else {
-          // If user does not exist, create their profile
-          await setDoc(userDocRef, {
-            ...profileData,
-            uid: user.uid,
-            isOnline: true,
-            createdAt: serverTimestamp(),
-            lastSeen: serverTimestamp(),
-            unreadCounts: {},
-          });
-        }
+        });
       } catch (error) {
-        console.error("Error syncing user profile:", error);
+        // This might fail if the doc doesn't exist yet, which is OK.
+        // The login/signup flow will create it.
+        console.warn("Could not update user online status (document might not exist yet).", error);
       }
     };
     
-    syncUserProfile();
-
-    // Ensure user has an E2EE key pair
-    ensureKeyPair(user, firestore);
+    updateUserStatus();
 
   }, [user, firestore]);
 
 
   const isPublicRoute = publicRoutes.includes(pathname);
-  if (loading || (!user && !isPublicRoute) || (user && isPublicRoute)) {
+  if (loading || (!user && !isPublicRoute)) {
     return <LoadingScreen />;
   }
 
