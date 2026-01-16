@@ -185,7 +185,7 @@ export default function ChatList({ onChatSelect, activeChatId, conversations, gr
           <AlertDialogFooter>
             <AlertDialogCancel onClick={closeDeleteDialog}>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={handleDeleteChat} className="bg-destructive hover:bg-destructive/90">
-              {dialogState.type === 'group' ? 'Leave Group' : 'Hide Chat'}
+              {dialogState.type === 'group' ? 'Leave Group' : 'Delete Chat'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
