@@ -2,9 +2,12 @@
 
 import React, { DependencyList, createContext, useContext, ReactNode, useMemo, useState, useEffect } from 'react';
 import { FirebaseApp } from 'firebase/app';
-import { Firestore } from 'firebase/firestore';
+import { Firestore, doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { Auth, User, onAuthStateChanged } from 'firebase/auth';
 import { FirebaseErrorListener } from '@/components/FirebaseErrorListener'
+import { useRouter, usePathname } from 'next/navigation';
+import { ensureKeyPair } from '@/lib/crypto';
+
 
 interface FirebaseProviderProps {
   children: ReactNode;
@@ -52,6 +55,9 @@ export interface UserHookResult { // Renamed from UserAuthHookResult for consist
 // React Context
 export const FirebaseContext = createContext<FirebaseContextState | undefined>(undefined);
 
+const PUBLIC_PATHS = ['/login', '/signup'];
+
+
 /**
  * FirebaseProvider manages and provides Firebase services and user authentication state.
  */
@@ -67,19 +73,49 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
     userError: null,
   });
 
-  // Effect to subscribe to Firebase auth state changes
+  const router = useRouter();
+  const pathname = usePathname();
+
+  // Effect to subscribe to Firebase auth state changes and manage user profile
   useEffect(() => {
-    if (!auth) { // If no Auth service instance, cannot determine user state
-      setUserAuthState({ user: null, isUserLoading: false, userError: new Error("Auth service not provided.") });
+    if (!auth || !firestore) {
+      setUserAuthState({ user: null, isUserLoading: false, userError: new Error("Auth/Firestore service not provided.") });
       return;
     }
 
-    setUserAuthState({ user: null, isUserLoading: true, userError: null }); // Reset on auth instance change
-
     const unsubscribe = onAuthStateChanged(
       auth,
-      (firebaseUser) => { // Auth state determined
-        setUserAuthState({ user: firebaseUser, isUserLoading: false, userError: null });
+      async (firebaseUser) => {
+        if (firebaseUser) {
+          // User is signed in.
+          const userDocRef = doc(firestore, 'users', firebaseUser.uid);
+          const userDoc = await getDoc(userDocRef);
+
+          if (!userDoc.exists()) {
+            // New user, create profile document.
+            await setDoc(userDocRef, {
+              uid: firebaseUser.uid,
+              displayName: firebaseUser.displayName || 'Anonymous User',
+              email: firebaseUser.email,
+              photoURL: firebaseUser.photoURL,
+              isOnline: true,
+              lastSeen: serverTimestamp(),
+              createdAt: serverTimestamp(),
+              unreadCounts: {},
+            });
+          } else {
+            // Existing user, update presence.
+            await setDoc(userDocRef, { isOnline: true }, { merge: true });
+          }
+
+          // Ensure E2EE keys are present for the user.
+          await ensureKeyPair(firebaseUser, firestore);
+
+          setUserAuthState({ user: firebaseUser, isUserLoading: false, userError: null });
+        } else {
+          // User is signed out.
+          setUserAuthState({ user: null, isUserLoading: false, userError: null });
+        }
       },
       (error) => { // Auth listener error
         console.error("FirebaseProvider: onAuthStateChanged error:", error);
@@ -87,7 +123,25 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
       }
     );
     return () => unsubscribe(); // Cleanup
-  }, [auth]); // Depends on the auth instance
+  }, [auth, firestore]);
+
+  const { user, isUserLoading } = userAuthState;
+  
+  // Effect to handle routing based on auth state
+  useEffect(() => {
+    if (isUserLoading) return; // Don't route until auth state is confirmed
+
+    const isPublicPath = PUBLIC_PATHS.includes(pathname);
+
+    if (!user && !isPublicPath) {
+      // If user is not logged in and on a protected page, redirect to login
+      router.push('/login');
+    } else if (user && isPublicPath) {
+      // If user is logged in and on a public page, redirect to home
+      router.push('/');
+    }
+  }, [user, isUserLoading, pathname, router]);
+
 
   // Memoize the context value
   const contextValue = useMemo((): FirebaseContextState => {
@@ -102,6 +156,19 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
       userError: userAuthState.userError,
     };
   }, [firebaseApp, firestore, auth, userAuthState]);
+  
+  // Render a loading screen while auth state is being determined or a redirect is imminent
+  const isPublicPath = PUBLIC_PATHS.includes(pathname);
+  if (isUserLoading || (!user && !isPublicPath) || (user && isPublicPath)) {
+    return (
+      <div className="flex h-svh w-full items-center justify-center bg-background">
+        <div className="flex flex-col items-center gap-4">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-8 w-8 animate-spin text-primary"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+            <p className="text-muted-foreground">Loading...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <FirebaseContext.Provider value={contextValue}>
