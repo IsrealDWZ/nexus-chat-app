@@ -263,7 +263,7 @@ export default function ChatLayout() {
 
   return (
     <SidebarProvider>
-      <Sidebar>
+      <Sidebar variant="floating">
         {sidebarView}
       </Sidebar>
       <SidebarInset>
