@@ -7,13 +7,14 @@ import { SidebarTrigger } from '@/components/ui/sidebar';
 import UserAvatar from '@/components/user-avatar';
 import { Skeleton } from '../ui/skeleton';
 import { Button } from '../ui/button';
-import { MoreVertical, UserPlus, LogOut, Trash2 } from 'lucide-react';
+import { MoreVertical, UserPlus, LogOut, Trash2, ArrowLeft } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from '../ui/dropdown-menu';
 import ManageMembersDialog from './manage-members-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '../ui/alert-dialog';
 import type { UserProfile } from '@/lib/types';
 import { useFirestore } from '@/firebase';
+import { useIsMobile } from '@/hooks/use-mobile';
 
 interface ChatHeaderProps {
   type: 'conversation' | 'group';
@@ -32,6 +33,7 @@ export default function ChatHeader({ type, chatId, onChatSelect, members, name, 
   const firestore = useFirestore();
   const { toast } = useToast();
   const [isManageMembersOpen, setIsManageMembersOpen] = useState(false);
+  const isMobile = useIsMobile();
 
   const otherMemberId = useMemo(() => {
     if (type !== 'conversation' || !members || !currentUser) return null;
@@ -47,9 +49,11 @@ export default function ChatHeader({ type, chatId, onChatSelect, members, name, 
     if (!otherUser) return '';
 
     let isUserOnline = false;
+    // Prioritize the new `isOnline` boolean field
     if (otherUser.isOnline !== undefined) {
       isUserOnline = otherUser.isOnline;
     } else {
+      // Fallback for older data structure
       isUserOnline = (otherUser as any).status === 'online';
     }
     
@@ -137,7 +141,7 @@ export default function ChatHeader({ type, chatId, onChatSelect, members, name, 
     return (
        <header className="flex h-16 shrink-0 items-center justify-start gap-2 border-b p-4 md:justify-between">
           <div className="flex items-center gap-2 md:hidden">
-              <SidebarTrigger />
+            <SidebarTrigger />
           </div>
        </header>
     );
@@ -147,7 +151,15 @@ export default function ChatHeader({ type, chatId, onChatSelect, members, name, 
     <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b p-4">
         <div className="flex items-center gap-3">
             <div className="flex items-center gap-2 md:hidden">
-                <SidebarTrigger />
+              {isMobile ? (
+                  <Button variant="ghost" size="icon" onClick={() => onChatSelect(null, null)}>
+                    <ArrowLeft />
+                    <span className="sr-only">Back</span>
+                  </Button>
+                ) : (
+                  <SidebarTrigger />
+                )
+              }
             </div>
             
             {type === 'conversation' ? (

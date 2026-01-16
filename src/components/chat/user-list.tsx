@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { useCollection, useFirestore, useUser, useMemoFirebase } from '@/firebase';
 import { collection, query, where, doc, getDoc, setDoc, serverTimestamp, addDoc } from 'firebase/firestore';
-import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarMenuSkeleton, useSidebar } from '@/components/ui/sidebar';
+import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarMenuSkeleton } from '@/components/ui/sidebar';
 import UserAvatar from '@/components/user-avatar';
 import { useToast } from '@/hooks/use-toast';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
@@ -23,7 +23,6 @@ export default function UserList({ onChatSelect }: UserListProps) {
   const { user: currentUser } = useUser();
   const firestore = useFirestore();
   const { toast } = useToast();
-  const { setOpenMobile } = useSidebar();
   const [isCreatingGroup, setIsCreatingGroup] = useState(false);
   const [groupName, setGroupName] = useState('');
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
@@ -64,7 +63,6 @@ export default function UserList({ onChatSelect }: UserListProps) {
         });
       }
       onChatSelect(conversationId, 'conversation');
-      setOpenMobile(false);
       setSearchQuery(''); // Clear search after selection
     } catch (error: any) {
         toast({
@@ -105,7 +103,6 @@ export default function UserList({ onChatSelect }: UserListProps) {
       setGroupName('');
       setSelectedMembers([]);
       onChatSelect(newGroupRef.id, 'group');
-      setOpenMobile(false);
     } catch (error: any) {
        toast({
             variant: 'destructive',

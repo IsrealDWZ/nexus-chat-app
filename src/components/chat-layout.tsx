@@ -15,7 +15,7 @@ import {
 import { signOut } from 'firebase/auth';
 import { useAuth, useFirestore, useUser, useCollection, useMemoFirebase } from '@/firebase';
 import UserAvatar from '@/components/user-avatar';
-import { LogOut, MessageSquare, Users, Settings } from 'lucide-react';
+import { LogOut, MessageSquare, Users, Settings, ArrowLeft } from 'lucide-react';
 import { Button } from './ui/button';
 import ChatList from './chat/chat-list';
 import UserList from './chat/user-list';
@@ -23,6 +23,7 @@ import ChatView from './chat/chat-view';
 import { collection, query, where, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import ProfileDialog from './chat/profile-dialog';
 import type { Conversation, Group, UserProfile } from '@/lib/types';
+import { useIsMobile } from '@/hooks/use-mobile';
 
 
 type ActiveTab = 'chats' | 'contacts';
@@ -34,6 +35,7 @@ export default function ChatLayout() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('chats');
   const [activeChat, setActiveChat] = useState<{ id: string; type: 'conversation' | 'group' } | null>(null);
   const [isProfileDialogOpen, setIsProfileDialogOpen] = useState(false);
+  const isMobile = useIsMobile();
 
   const handleSignOut = async () => {
     if (user && firestore) {
@@ -136,60 +138,89 @@ export default function ChatLayout() {
 
   }, [activeChat, allConversations, groups]);
 
+  const sidebarView = (
+    <>
+      <SidebarHeader>
+        <div className="flex w-full items-center justify-between">
+          <div className="flex items-center gap-3 overflow-hidden">
+            {user && <UserAvatar user={user} />}
+            <div className="flex flex-col overflow-hidden">
+              <span className="font-semibold text-sm truncate">{user?.displayName ?? 'User'}</span>
+              <span className="text-xs text-muted-foreground truncate">{user?.email}</span>
+            </div>
+          </div>
+          <Button variant="ghost" size="icon" onClick={() => setIsProfileDialogOpen(true)} className="h-8 w-8">
+            <Settings size={16} />
+          </Button>
+        </div>
+      </SidebarHeader>
+      <SidebarContent className="p-0">
+        <SidebarMenu className="p-2">
+          <SidebarMenuItem>
+            <SidebarMenuButton isActive={activeTab === 'chats'} onClick={() => setActiveTab('chats')}>
+              <MessageSquare />
+              Chats
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton isActive={activeTab === 'contacts'} onClick={() => setActiveTab('contacts')}>
+              <Users />
+              Contacts
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+
+        {activeTab === 'chats' ? (
+          <ChatList
+            onChatSelect={handleChatSelect}
+            activeChatId={activeChat?.id}
+            conversations={conversations || []}
+            groups={groups || []}
+            usersMap={usersMap}
+            isUsersLoading={isUsersLoading}
+          />
+        ) : (
+          <UserList onChatSelect={handleChatSelect} />
+        )}
+      </SidebarContent>
+      <SidebarFooter>
+        <Button variant="ghost" className="w-full justify-start gap-2" onClick={handleSignOut}>
+          <LogOut size={16} />
+          Sign Out
+        </Button>
+      </SidebarFooter>
+    </>
+  );
+
+  if (isMobile) {
+    return (
+      <SidebarProvider>
+        {activeChatDetails ? (
+          <ChatView
+            chatId={activeChatDetails?.id || null}
+            chatType={activeChatDetails?.type || null}
+            chatMembers={activeChatDetails?.members}
+            chatName={activeChatDetails?.name}
+            chatOwnerId={activeChatDetails?.ownerId}
+            isArchived={activeChatDetails?.isArchived}
+            usersMap={usersMap}
+            isUsersLoading={isUsersLoading}
+            onChatSelect={handleChatSelect}
+          />
+        ) : (
+          <div className="flex h-svh flex-col bg-sidebar text-sidebar-foreground">
+            {sidebarView}
+          </div>
+        )}
+        <ProfileDialog isOpen={isProfileDialogOpen} onOpenChange={setIsProfileDialogOpen} />
+      </SidebarProvider>
+    );
+  }
 
   return (
     <SidebarProvider>
       <Sidebar>
-        <SidebarHeader>
-            <div className="flex w-full items-center justify-between">
-                <div className="flex items-center gap-3 overflow-hidden">
-                    {user && <UserAvatar user={user} />}
-                    <div className="flex flex-col overflow-hidden">
-                        <span className="font-semibold text-sm truncate">{user?.displayName ?? 'User'}</span>
-                        <span className="text-xs text-muted-foreground truncate">{user?.email}</span>
-                    </div>
-                </div>
-                 <Button variant="ghost" size="icon" onClick={() => setIsProfileDialogOpen(true)} className="h-8 w-8">
-                    <Settings size={16} />
-                </Button>
-            </div>
-        </SidebarHeader>
-        <SidebarContent className="p-0">
-            <SidebarMenu className="p-2">
-                <SidebarMenuItem>
-                    <SidebarMenuButton isActive={activeTab === 'chats'} onClick={() => setActiveTab('chats')}>
-                        <MessageSquare />
-                        Chats
-                    </SidebarMenuButton>
-                </SidebarMenuItem>
-                <SidebarMenuItem>
-                    <SidebarMenuButton isActive={activeTab === 'contacts'} onClick={() => setActiveTab('contacts')}>
-                        <Users />
-                        Contacts
-                    </SidebarMenuButton>
-                </SidebarMenuItem>
-            </SidebarMenu>
-
-             {activeTab === 'chats' ? (
-                <ChatList 
-                    onChatSelect={handleChatSelect} 
-                    activeChatId={activeChat?.id} 
-                    conversations={conversations || []} 
-                    groups={groups || []}
-                    usersMap={usersMap}
-                    isUsersLoading={isUsersLoading}
-                />
-             ) : (
-                <UserList onChatSelect={handleChatSelect} />
-             )}
-
-        </SidebarContent>
-        <SidebarFooter>
-            <Button variant="ghost" className="w-full justify-start gap-2" onClick={handleSignOut}>
-                <LogOut size={16} />
-                Sign Out
-            </Button>
-        </SidebarFooter>
+        {sidebarView}
       </Sidebar>
       <SidebarInset>
         <ChatView 

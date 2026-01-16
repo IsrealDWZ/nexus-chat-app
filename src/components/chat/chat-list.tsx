@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { useUser } from '@/firebase';
-import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarMenuSkeleton, useSidebar } from '@/components/ui/sidebar';
+import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarMenuSkeleton } from '@/components/ui/sidebar';
 import UserAvatar from '@/components/user-avatar';
 import type { Conversation, Group, UserProfile } from '@/lib/types';
 
@@ -16,14 +16,12 @@ interface ChatListProps {
 }
 
 const ChatListItem = ({ chat, type, isActive, onSelect, otherUser }: any) => {
-  const { setOpenMobile } = useSidebar();
   const isConversation = type === 'conversation';
   const name = isConversation ? otherUser?.displayName : chat.name;
   const lastMessage = isConversation ? chat.lastMessage : `${chat.members.length} members`;
 
   const handleClick = () => {
     onSelect(chat.id, type);
-    setOpenMobile(false);
   };
   
   return (
