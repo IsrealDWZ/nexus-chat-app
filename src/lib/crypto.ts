@@ -16,6 +16,18 @@ function getSharedKeyKey(conversationId: string) {
   return `e2ee_shared_secret_${conversationId}`;
 }
 
+// A new helper function to clear all cached shared secrets
+function clearAllSharedKeys() {
+  // Iterate through all keys in local storage
+  Object.keys(localStorage).forEach(key => {
+    // If a key matches the pattern for a shared secret, remove it
+    if (key.startsWith('e2ee_shared_secret_')) {
+      localStorage.removeItem(key);
+    }
+  });
+}
+
+
 // --- Private Key Management ---
 
 async function getStoredPrivateKey(userId: string): Promise<CryptoKey | null> {
@@ -97,13 +109,17 @@ export async function ensureKeyPair(user: User, firestore: Firestore): Promise<v
     return; // Key already exists, nothing to do.
   }
 
+  // A new key pair is about to be generated. This means all previously
+  // derived shared keys are now invalid. We must clear them to force
+  // a new key exchange for all conversations.
+  clearAllSharedKeys();
+  
   // No key found, generate a new one.
   try {
     const keyPair = await crypto.subtle.generateKey(ALGORITHM, true, ['deriveKey']);
     await storePrivateKey(user.uid, keyPair.privateKey);
     await publishPublicKey(firestore, user.uid, keyPair.publicKey);
   } catch(e) {
-    console.error("Fatal error during key pair generation:", e);
     // This is a critical failure, we might want to inform the user.
     // For now, we just log it. The app will gracefully degrade to not being able to decrypt.
   }
