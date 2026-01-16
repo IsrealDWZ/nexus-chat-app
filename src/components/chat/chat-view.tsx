@@ -1,5 +1,7 @@
 'use client';
 import { useState } from 'react';
+import type { Timestamp } from 'firebase/firestore';
+import { useUser } from '@/firebase';
 import { MessageSquare } from 'lucide-react';
 import ChatHeader from './chat-header';
 import MessageInput from './message-input';
@@ -17,10 +19,13 @@ interface ChatViewProps {
   usersMap: Map<string, UserProfile>;
   isUsersLoading: boolean;
   onChatSelect: (id: string | null, type: 'conversation' | 'group' | null) => void;
+  chatClearedAt?: { [key: string]: Timestamp };
 }
 
-export default function ChatView({ chatId, chatType, otherUserId, chatMembers, chatName, chatOwnerId, isArchived, usersMap, isUsersLoading, onChatSelect }: ChatViewProps) {
+export default function ChatView({ chatId, chatType, otherUserId, chatMembers, chatName, chatOwnerId, isArchived, usersMap, isUsersLoading, onChatSelect, chatClearedAt }: ChatViewProps) {
     const [replyingTo, setReplyingTo] = useState<Message | null>(null);
+    const { user } = useUser();
+    const userClearedAt = user ? chatClearedAt?.[user.uid] : undefined;
 
     if (!chatId || !chatType) {
         return (
@@ -57,6 +62,7 @@ export default function ChatView({ chatId, chatType, otherUserId, chatMembers, c
                 chatType={chatType}
                 otherUserId={otherUserId}
                 onReply={setReplyingTo}
+                clearedAt={userClearedAt}
             />
             <MessageInput 
                 chatId={chatId} 

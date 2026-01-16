@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCollection, useFirestore, useUser, useMemoFirebase } from '@/firebase';
-import { collection, orderBy, query, doc, updateDoc, arrayUnion, serverTimestamp, where, runTransaction } from 'firebase/firestore';
+import { collection, orderBy, query, doc, updateDoc, arrayUnion, serverTimestamp, where, runTransaction, type Timestamp } from 'firebase/firestore';
 import { cn } from '@/lib/utils';
 import UserAvatar from '@/components/user-avatar';
 import { Skeleton } from '../ui/skeleton';
@@ -9,7 +9,7 @@ import { format } from 'date-fns';
 import { Button } from '../ui/button';
 import { Trash2, Check, CheckCheck, SmilePlus, Reply } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '../ui/alert-dialog';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../ui/alert-dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { ScrollArea } from '../ui/scroll-area';
 import type { Message, UserProfile } from '@/lib/types';
@@ -21,6 +21,7 @@ interface MessageListProps {
   chatType: 'conversation' | 'group';
   otherUserId: string | null;
   onReply: (message: Message) => void;
+  clearedAt?: Timestamp;
 }
 
 interface MessageBubbleProps {
@@ -302,7 +303,7 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId, decryp
     );
 }
 
-export default function MessageList({ chatId, chatType, otherUserId, onReply }: MessageListProps) {
+export default function MessageList({ chatId, chatType, otherUserId, onReply, clearedAt }: MessageListProps) {
   const { user: currentUser } = useUser();
   const firestore = useFirestore();
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -323,8 +324,15 @@ export default function MessageList({ chatId, chatType, otherUserId, onReply }: 
   const messagesQuery = useMemoFirebase(() => {
     if (!chatId || !firestore) return null;
     const collectionPath = `${chatType}s/${chatId}/messages`;
-    return query(collection(firestore, collectionPath), orderBy('timestamp', 'asc'));
-  }, [chatId, chatType, firestore]);
+    
+    let q = query(collection(firestore, collectionPath), orderBy('timestamp', 'asc'));
+    
+    if (clearedAt) {
+        q = query(q, where('timestamp', '>', clearedAt));
+    }
+
+    return q;
+  }, [chatId, chatType, firestore, clearedAt]);
 
   const { data: messages, isLoading } = useCollection<Message>(messagesQuery);
   

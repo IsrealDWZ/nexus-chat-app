@@ -139,6 +139,7 @@ export default function ChatLayout() {
             name: '',
             ownerId: '',
             isArchived: false,
+            clearedAt: convo.clearedAt,
         }
     } else { 
         const group = groups?.find(g => g.id === activeChat.id);
@@ -150,6 +151,7 @@ export default function ChatLayout() {
             name: group.name,
             ownerId: group.ownerId,
             isArchived: group.archived || false,
+            clearedAt: group.clearedAt,
         }
     }
 
@@ -231,6 +233,7 @@ export default function ChatLayout() {
             usersMap={usersMap}
             isUsersLoading={isUsersLoading}
             onChatSelect={handleChatSelect}
+            chatClearedAt={activeChatDetails?.clearedAt}
           />
         ) : (
           <div className="flex h-svh flex-col bg-sidebar text-sidebar-foreground">
@@ -259,6 +262,7 @@ export default function ChatLayout() {
             usersMap={usersMap}
             isUsersLoading={isUsersLoading}
             onChatSelect={handleChatSelect}
+            chatClearedAt={activeChatDetails?.clearedAt}
         />
       </SidebarInset>
       <ProfileDialog isOpen={isProfileDialogOpen} onOpenChange={setIsProfileDialogOpen} />

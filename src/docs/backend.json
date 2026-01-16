@@ -27,6 +27,13 @@
           "type": "string",
           "description": "Timestamp of the user's last online activity.",
           "format": "date-time"
+        },
+        "unreadCounts": {
+          "type": "object",
+          "description": "A map of chat IDs (conversation or group) to the number of unread messages for the user in that chat.",
+          "additionalProperties": {
+            "type": "number"
+          }
         }
       },
       "required": [
@@ -77,6 +84,14 @@
         "archivedBy": {
             "type": "string",
             "description": "The UID of the user who archived the group."
+        },
+        "clearedAt": {
+            "type": "object",
+            "description": "A map where keys are user UIDs and values are timestamps, indicating when a user last cleared their chat history.",
+            "additionalProperties": {
+                "type": "string",
+                "format": "date-time"
+            }
         }
       },
       "required": [
@@ -176,6 +191,14 @@
           "additionalProperties": {
             "type": "boolean"
           }
+        },
+        "clearedAt": {
+            "type": "object",
+            "description": "A map where keys are user UIDs and values are timestamps, indicating when a user last cleared their chat history.",
+            "additionalProperties": {
+                "type": "string",
+                "format": "date-time"
+            }
         }
       },
       "required": [
@@ -195,7 +218,7 @@
         },
         "text": {
           "type": "string",
-          "description": "The text content of the message."
+          "description": "The end-to-end encrypted text content of the message (ciphertext)."
         },
         "timestamp": {
           "type": "string",
@@ -242,6 +265,19 @@
         "text",
         "timestamp"
       ]
+    },
+    "PublicKey": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "PublicKey",
+      "type": "object",
+      "description": "Stores a user's public key for end-to-end encryption.",
+      "properties": {
+        "key": {
+          "type": "object",
+          "description": "The user's public key in JSON Web Key (JWK) format."
+        }
+      },
+      "required": ["key"]
     }
   },
   "auth": {
@@ -261,6 +297,16 @@
             "$ref": "#/entities/UserProfile"
           },
           "description": "Stores public user profile data, accessible by any authenticated user for features like searching for contacts. The 'userId' parameter corresponds to the Firebase Auth UID."
+        }
+      },
+      {
+        "path": "/publicKeys/{userId}",
+        "definition": {
+          "entityName": "PublicKey",
+          "schema": {
+            "$ref": "#/entities/PublicKey"
+          },
+          "description": "Stores user public keys for End-to-End Encryption (E2EE)."
         }
       },
       {

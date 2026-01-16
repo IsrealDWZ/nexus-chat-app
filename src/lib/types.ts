@@ -17,6 +17,7 @@ export interface Conversation {
   lastMessage?: string;
   updatedAt: Timestamp;
   hidden?: { [key: string]: boolean };
+  clearedAt?: { [key: string]: Timestamp };
 }
 
 export interface Group {
@@ -28,6 +29,7 @@ export interface Group {
   archived?: boolean;
   archivedAt?: Timestamp;
   archivedBy?: string;
+  clearedAt?: { [key: string]: Timestamp };
 }
 
 export interface Message {
