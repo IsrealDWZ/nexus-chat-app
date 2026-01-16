@@ -155,6 +155,13 @@
           "type": "string",
           "description": "Timestamp of the most recent message.",
           "format": "date-time"
+        },
+        "hidden": {
+          "type": "object",
+          "description": "A map where keys are user UIDs and values are booleans, indicating if the conversation is hidden for that user.",
+          "additionalProperties": {
+            "type": "boolean"
+          }
         }
       },
       "required": [

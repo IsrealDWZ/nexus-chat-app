@@ -46,8 +46,8 @@ export default function ChatLayout() {
     await signOut(auth);
   };
 
-  const handleChatSelect = (id: string, type: 'conversation' | 'group') => {
-    setActiveChat({ id, type });
+  const handleChatSelect = (id: string | null, type: 'conversation' | 'group' | null) => {
+    setActiveChat(id && type ? { id, type } : null);
     if (type === 'group' && activeTab !== 'chats') {
       setActiveTab('chats');
     }
@@ -57,7 +57,8 @@ export default function ChatLayout() {
     if (!user || !firestore) return null;
     return query(
       collection(firestore, 'conversations'),
-      where('members', 'array-contains', user.uid)
+      where('members', 'array-contains', user.uid),
+      where(`hidden.${user.uid}`, '!=', true)
     );
   }, [user, firestore]);
   const { data: conversations } = useCollection<Conversation>(conversationsQuery);

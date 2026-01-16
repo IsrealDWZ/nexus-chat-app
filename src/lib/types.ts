@@ -15,6 +15,7 @@ export interface Conversation {
   members: string[];
   lastMessage?: string;
   updatedAt: Timestamp;
+  hidden?: { [key: string]: boolean };
 }
 
 export interface Group {
