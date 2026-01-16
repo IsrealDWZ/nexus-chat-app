@@ -69,7 +69,7 @@ export default function LoginPage() {
           displayName: user.displayName,
           email: user.email,
           photoURL: user.photoURL,
-          status: 'online',
+          isOnline: true,
           createdAt: new Date().toISOString(),
         });
       }

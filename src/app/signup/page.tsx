@@ -60,7 +60,7 @@ export default function SignupPage() {
         displayName: values.displayName,
         email: user.email,
         photoURL: null,
-        status: 'online',
+        isOnline: true,
         createdAt: new Date().toISOString(),
       });
       
