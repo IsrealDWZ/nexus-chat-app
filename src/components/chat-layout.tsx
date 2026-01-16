@@ -24,6 +24,7 @@ import { collection, query, where, doc, setDoc, serverTimestamp, updateDoc, dele
 import ProfileDialog from './chat/profile-dialog';
 import type { Conversation, Group, UserProfile } from '@/lib/types';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from './ui/alert-dialog';
 
 
 type ActiveTab = 'chats' | 'contacts';
@@ -35,6 +36,7 @@ export default function ChatLayout() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('chats');
   const [activeChat, setActiveChat] = useState<{ id: string; type: 'conversation' | 'group' } | null>(null);
   const [isProfileDialogOpen, setIsProfileDialogOpen] = useState(false);
+  const [isSignOutDialogOpen, setIsSignOutDialogOpen] = useState(false);
   const isMobile = useIsMobile();
   
   const currentUserProfileRef = useMemoFirebase(() => {
@@ -210,7 +212,7 @@ export default function ChatLayout() {
         )}
       </SidebarContent>
       <SidebarFooter>
-        <Button variant="ghost" className="w-full justify-start gap-2" onClick={handleSignOut}>
+        <Button variant="ghost" className="w-full justify-start gap-2" onClick={() => setIsSignOutDialogOpen(true)}>
           <LogOut size={16} />
           Sign Out
         </Button>
@@ -241,6 +243,20 @@ export default function ChatLayout() {
           </div>
         )}
         <ProfileDialog isOpen={isProfileDialogOpen} onOpenChange={setIsProfileDialogOpen} />
+        <AlertDialog open={isSignOutDialogOpen} onOpenChange={setIsSignOutDialogOpen}>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>Are you sure you want to sign out?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        You will be returned to the login screen.
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleSignOut} className="bg-destructive hover:bg-destructive/90">Sign Out</AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
       </SidebarProvider>
     );
   }
@@ -266,6 +282,20 @@ export default function ChatLayout() {
         />
       </SidebarInset>
       <ProfileDialog isOpen={isProfileDialogOpen} onOpenChange={setIsProfileDialogOpen} />
+      <AlertDialog open={isSignOutDialogOpen} onOpenChange={setIsSignOutDialogOpen}>
+        <AlertDialogContent>
+            <AlertDialogHeader>
+                <AlertDialogTitle>Are you sure you want to sign out?</AlertDialogTitle>
+                <AlertDialogDescription>
+                    You will be returned to the login screen.
+                </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={handleSignOut} className="bg-destructive hover:bg-destructive/90">Sign Out</AlertDialogAction>
+            </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </SidebarProvider>
   );
 }
