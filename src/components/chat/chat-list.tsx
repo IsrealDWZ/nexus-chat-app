@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import type { User } from 'firebase/auth';
 import { useCollection, useFirestore, useUser, useMemoFirebase } from '@/firebase';
 import { collection, query, where } from 'firebase/firestore';
-import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarMenuSkeleton } from '@/components/ui/sidebar';
+import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarMenuSkeleton, useSidebar } from '@/components/ui/sidebar';
 import UserAvatar from '@/components/user-avatar';
 
 interface ChatListProps {
@@ -29,12 +29,14 @@ interface Group {
 }
 
 const ChatListItem = ({ chat, type, isActive, onSelect, currentUser, otherUser }: any) => {
+  const { setOpenMobile } = useSidebar();
   const isConversation = type === 'conversation';
   const name = isConversation ? otherUser?.displayName : chat.name;
   const lastMessage = isConversation ? chat.lastMessage : `${chat.members.length} members`;
 
   const handleClick = () => {
     onSelect(chat.id, type);
+    setOpenMobile(false);
   };
   
   return (
