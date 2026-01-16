@@ -205,6 +205,7 @@ export default function ChatLayout() {
             isArchived={activeChatDetails?.isArchived}
             usersMap={usersMap}
             isUsersLoading={isUsersLoading}
+            onChatSelect={handleChatSelect}
         />
       </SidebarInset>
       <ProfileDialog isOpen={isProfileDialogOpen} onOpenChange={setIsProfileDialogOpen} />

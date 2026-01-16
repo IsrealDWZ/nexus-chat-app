@@ -18,6 +18,7 @@ import { useFirestore } from '@/firebase';
 interface ChatHeaderProps {
   type: 'conversation' | 'group';
   chatId: string;
+  onChatSelect: (id: string | null, type: 'conversation' | 'group' | null) => void;
   members?: string[];
   name?: string;
   ownerId?: string;
@@ -26,7 +27,7 @@ interface ChatHeaderProps {
   isUsersLoading: boolean;
 }
 
-export default function ChatHeader({ type, chatId, members, name, ownerId, isArchived, usersMap, isUsersLoading }: ChatHeaderProps) {
+export default function ChatHeader({ type, chatId, onChatSelect, members, name, ownerId, isArchived, usersMap, isUsersLoading }: ChatHeaderProps) {
   const { user: currentUser } = useUser();
   const firestore = useFirestore();
   const { toast } = useToast();
@@ -60,6 +61,27 @@ export default function ChatHeader({ type, chatId, members, name, ownerId, isArc
   const isGroupOwner = useMemo(() => {
     return type === 'group' && currentUser?.uid === ownerId;
   }, [type, currentUser, ownerId]);
+  
+  const handleDeleteConversation = async () => {
+    if (!currentUser || type !== 'conversation') return;
+    const conversationRef = doc(firestore, 'conversations', chatId);
+    try {
+      await updateDoc(conversationRef, {
+        [`hidden.${currentUser.uid}`]: true
+      });
+      toast({
+        title: 'Chat Deleted',
+        description: 'The conversation has been removed from your chat list.'
+      });
+      onChatSelect(null, null);
+    } catch (error: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Error deleting chat',
+        description: error.message,
+      });
+    }
+  };
 
   const handleLeaveGroup = async () => {
     if (!currentUser || type !== 'group') return;
@@ -72,6 +94,7 @@ export default function ChatHeader({ type, chatId, members, name, ownerId, isArc
             title: 'Success',
             description: `You have left the group "${name}".`
         });
+        onChatSelect(null, null);
     } catch (error: any) {
         toast({
             variant: 'destructive',
@@ -147,12 +170,45 @@ export default function ChatHeader({ type, chatId, members, name, ownerId, isArc
                         <span className="text-xl font-bold">#</span>
                     </div>
                      <div className="flex flex-col">
-                        <span className="font-semibold">{name}{isArchived && ' (Archived)'}</span>
+                        <span className="font-semibold">{name}{isArchived && ' (Read-only)'}</span>
                         <span className="text-xs text-muted-foreground">{members?.length} members</span>
                     </div>
                 </>
             )}
         </div>
+
+        {type === 'conversation' && !isArchived && (
+            <AlertDialog>
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon">
+                            <MoreVertical />
+                            <span className="sr-only">Conversation Actions</span>
+                        </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                        <AlertDialogTrigger asChild>
+                            <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="text-destructive">
+                                <Trash2 className="mr-2 h-4 w-4" />
+                                <span>Delete Chat</span>
+                            </DropdownMenuItem>
+                        </AlertDialogTrigger>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            This action will remove the conversation from your chat list. The other participant will still be able to see it. This cannot be undone.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={handleDeleteConversation} className="bg-destructive hover:bg-destructive/90">Delete Chat</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+        )}
 
         {type === 'group' && !isArchived && (
             <>

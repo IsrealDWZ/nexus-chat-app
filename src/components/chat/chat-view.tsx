@@ -14,13 +14,14 @@ interface ChatViewProps {
   isArchived?: boolean;
   usersMap: Map<string, UserProfile>;
   isUsersLoading: boolean;
+  onChatSelect: (id: string | null, type: 'conversation' | 'group' | null) => void;
 }
 
-export default function ChatView({ chatId, chatType, chatMembers, chatName, chatOwnerId, isArchived, usersMap, isUsersLoading }: ChatViewProps) {
+export default function ChatView({ chatId, chatType, chatMembers, chatName, chatOwnerId, isArchived, usersMap, isUsersLoading, onChatSelect }: ChatViewProps) {
     if (!chatId || !chatType) {
         return (
             <div className="flex h-full flex-col">
-                <ChatHeader type="conversation" chatId="" usersMap={usersMap} isUsersLoading={isUsersLoading} />
+                <ChatHeader type="conversation" chatId="" usersMap={usersMap} isUsersLoading={isUsersLoading} onChatSelect={onChatSelect} />
                 <main className="flex flex-1 items-center justify-center bg-background/70 text-muted-foreground">
                     <div className='text-center'>
                         <MessageSquare className='mx-auto h-12 w-12 text-gray-400' />
@@ -43,6 +44,7 @@ export default function ChatView({ chatId, chatType, chatMembers, chatName, chat
                 isArchived={isArchived}
                 usersMap={usersMap}
                 isUsersLoading={isUsersLoading}
+                onChatSelect={onChatSelect}
              />
             <MessageList chatId={chatId} chatType={chatType} />
             <MessageInput chatId={chatId} chatType={chatType} disabled={isArchived} />
