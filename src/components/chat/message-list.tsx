@@ -389,10 +389,11 @@ export default function MessageList({ chatId, chatType, otherUserId, onReply, cl
 
   if (isLoading || areSendersLoading) {
     return (
-        <main className="flex-1 p-4 space-y-4">
-             <Skeleton className="h-16 w-1/2" />
-             <Skeleton className="h-16 w-1/2 ml-auto" />
-             <Skeleton className="h-16 w-1/2" />
+        <main className="flex flex-1 items-center justify-center p-4">
+            <div className="flex flex-col items-center gap-2 text-muted-foreground">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-8 w-8 animate-spin text-primary"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+                <p>Loading messages...</p>
+            </div>
         </main>
     )
   }
