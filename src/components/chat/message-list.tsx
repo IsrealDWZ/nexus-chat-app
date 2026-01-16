@@ -7,7 +7,7 @@ import UserAvatar from '@/components/user-avatar';
 import { Skeleton } from '../ui/skeleton';
 import { format } from 'date-fns';
 import { Button } from '../ui/button';
-import { Trash2, Check, CheckCheck, SmilePlus } from 'lucide-react';
+import { Trash2, Check, CheckCheck, SmilePlus, Reply } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '../ui/alert-dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
@@ -18,14 +18,36 @@ import type { Message, UserProfile } from '@/lib/types';
 interface MessageListProps {
   chatId: string;
   chatType: 'conversation' | 'group';
+  onReply: (message: Message) => void;
 }
 
-function MessageBubble({ message, isOwnMessage, sender, chatType, chatId }: { message: Message, isOwnMessage: boolean, sender?: UserProfile, chatType: 'conversation' | 'group', chatId: string }) {
+interface MessageBubbleProps {
+    message: Message;
+    isOwnMessage: boolean;
+    sender?: UserProfile;
+    chatType: 'conversation' | 'group';
+    chatId: string;
+    onReply: (message: Message) => void;
+    allMessages: Message[];
+    sendersMap: Map<string, UserProfile>;
+}
+
+function MessageBubble({ message, isOwnMessage, sender, chatType, chatId, onReply, allMessages, sendersMap }: MessageBubbleProps) {
     const { user } = useUser();
     const firestore = useFirestore();
     const { toast } = useToast();
     const [popoverOpen, setPopoverOpen] = useState(false);
     const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '🎉', '🤔', '💯', '👏', '🤯'];
+
+    const repliedToMessage = useMemo(() => {
+        if (!message.replyTo) return null;
+        return allMessages.find(m => m.id === message.replyTo);
+    }, [message.replyTo, allMessages]);
+
+    const repliedToSender = useMemo(() => {
+        if (!repliedToMessage) return null;
+        return sendersMap.get(repliedToMessage.senderId);
+    }, [repliedToMessage, sendersMap]);
     
     const timestamp = message.timestamp?.toDate();
     const formattedTime = timestamp ? format(timestamp, 'p') : 'Sending...';
@@ -125,7 +147,7 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId }: { me
     }
 
     return (
-      <div className="space-y-1">
+      <div className="space-y-1" id={`message-${message.id}`}>
         <div className={cn('group flex items-end gap-2', isOwnMessage ? 'justify-end' : 'justify-start')}>
           {!isOwnMessage && sender && (
             <UserAvatar user={sender} className="h-8 w-8" />
@@ -138,6 +160,15 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId }: { me
                 : 'rounded-bl-none bg-card'
             )}
           >
+            {repliedToMessage && (
+                <a 
+                    href={`#message-${repliedToMessage.id}`}
+                    className="mb-2 block rounded-md bg-black/10 p-2 text-sm"
+                >
+                    <p className="font-semibold">{repliedToSender?.displayName}</p>
+                    <p className="truncate opacity-80">{repliedToMessage.text}</p>
+                </a>
+            )}
             <div className="flex items-end gap-2">
               <p className="text-sm break-words">{message.text}</p>
               <div className="flex-shrink-0 self-end">
@@ -157,6 +188,10 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId }: { me
             </div>
           </div>
           <div className="flex self-start opacity-0 group-hover:opacity-100 transition-opacity">
+              <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => onReply(message)}>
+                  <Reply className="h-4 w-4" />
+                  <span className="sr-only">Reply</span>
+              </Button>
               <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
                   <PopoverTrigger asChild>
                       <Button variant="ghost" size="icon" className="h-6 w-6">
@@ -232,7 +267,7 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId }: { me
     );
 }
 
-export default function MessageList({ chatId, chatType }: MessageListProps) {
+export default function MessageList({ chatId, chatType, onReply }: MessageListProps) {
   const { user: currentUser } = useUser();
   const firestore = useFirestore();
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -252,6 +287,12 @@ export default function MessageList({ chatId, chatType }: MessageListProps) {
     messages.forEach(m => {
         if(m.reactions){
             Object.values(m.reactions).forEach(uids => uids.forEach(uid => allIds.add(uid)))
+        }
+        if (m.replyTo) {
+            const repliedMsg = messages.find(replied => replied.id === m.replyTo);
+            if (repliedMsg) {
+                allIds.add(repliedMsg.senderId);
+            }
         }
     })
     return [...allIds];
@@ -311,6 +352,9 @@ export default function MessageList({ chatId, chatType }: MessageListProps) {
             sender={sendersMap.get(message.senderId)}
             chatType={chatType}
             chatId={chatId}
+            onReply={onReply}
+            allMessages={messages}
+            sendersMap={sendersMap}
           />
         ))}
       </div>

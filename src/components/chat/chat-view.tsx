@@ -1,9 +1,10 @@
 'use client';
+import { useState } from 'react';
 import { MessageSquare } from 'lucide-react';
 import ChatHeader from './chat-header';
 import MessageInput from './message-input';
 import MessageList from './message-list';
-import type { UserProfile } from '@/lib/types';
+import type { UserProfile, Message } from '@/lib/types';
 
 interface ChatViewProps {
   chatId: string | null;
@@ -18,6 +19,8 @@ interface ChatViewProps {
 }
 
 export default function ChatView({ chatId, chatType, chatMembers, chatName, chatOwnerId, isArchived, usersMap, isUsersLoading, onChatSelect }: ChatViewProps) {
+    const [replyingTo, setReplyingTo] = useState<Message | null>(null);
+
     if (!chatId || !chatType) {
         return (
             <div className="flex h-full flex-col">
@@ -32,6 +35,8 @@ export default function ChatView({ chatId, chatType, chatMembers, chatName, chat
             </div>
         );
     }
+    
+    const replyingToSender = replyingTo ? usersMap.get(replyingTo.senderId) : null;
 
     return (
         <div className="flex h-full flex-col">
@@ -46,8 +51,19 @@ export default function ChatView({ chatId, chatType, chatMembers, chatName, chat
                 isUsersLoading={isUsersLoading}
                 onChatSelect={onChatSelect}
              />
-            <MessageList chatId={chatId} chatType={chatType} />
-            <MessageInput chatId={chatId} chatType={chatType} disabled={isArchived} />
+            <MessageList 
+                chatId={chatId} 
+                chatType={chatType}
+                onReply={setReplyingTo}
+            />
+            <MessageInput 
+                chatId={chatId} 
+                chatType={chatType} 
+                disabled={isArchived}
+                replyingTo={replyingTo}
+                replyingToSender={replyingToSender}
+                onCancelReply={() => setReplyingTo(null)}
+            />
         </div>
     );
 }

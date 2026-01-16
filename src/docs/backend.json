@@ -134,6 +134,10 @@
               "type": "string"
             }
           }
+        },
+        "replyTo": {
+          "type": "string",
+          "description": "The ID of the message this message is a reply to."
         }
       },
       "required": [
@@ -227,6 +231,10 @@
               "type": "string"
             }
           }
+        },
+        "replyTo": {
+          "type": "string",
+          "description": "The ID of the message this message is a reply to."
         }
       },
       "required": [

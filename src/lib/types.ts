@@ -39,6 +39,7 @@ export interface Message {
   deletedAt?: Timestamp;
   deletedBy?: string;
   reactions?: { [key: string]: string[] };
+  replyTo?: string;
 }
 
 export type ConversationMessage = Message;
