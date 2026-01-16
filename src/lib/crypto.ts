@@ -24,8 +24,15 @@ async function storePrivateKey(userId: string, key: CryptoKey) {
 async function getStoredPrivateKey(userId: string): Promise<CryptoKey | null> {
   const jwkString = localStorage.getItem(getPrivateKeyKey(userId));
   if (!jwkString) return null;
-  const jwk = JSON.parse(jwkString);
-  return crypto.subtle.importKey('jwk', jwk, ALGORITHM, true, ['deriveKey']);
+  try {
+    const jwk = JSON.parse(jwkString);
+    return await crypto.subtle.importKey('jwk', jwk, ALGORITHM, true, ['deriveKey']);
+  } catch (e) {
+    console.error("Failed to get stored private key (it may be corrupted):", e);
+    // Clear the corrupted key
+    localStorage.removeItem(getPrivateKeyKey(userId));
+    return null;
+  }
 }
 
 async function storeSharedKey(conversationId: string, key: CryptoKey) {
@@ -36,8 +43,15 @@ async function storeSharedKey(conversationId: string, key: CryptoKey) {
 async function getStoredSharedKey(conversationId: string): Promise<CryptoKey | null> {
     const rawKeyB64 = localStorage.getItem(getSharedKeyKey(conversationId));
     if (!rawKeyB64) return null;
-    const rawKey = Uint8Array.from(atob(rawKeyB64), c => c.charCodeAt(0));
-    return crypto.subtle.importKey('raw', rawKey, ENCRYPTION_ALGORITHM, true, ['encrypt', 'decrypt']);
+    try {
+        const rawKey = Uint8Array.from(atob(rawKeyB64), c => c.charCodeAt(0));
+        return await crypto.subtle.importKey('raw', rawKey, ENCRYPTION_ALGORITHM, true, ['encrypt', 'decrypt']);
+    } catch(e) {
+        console.error("Failed to get stored shared key (it may be corrupted):", e);
+        // Clear corrupted key
+        localStorage.removeItem(getSharedKeyKey(conversationId));
+        return null;
+    }
 }
 
 // --- Key Generation and Management ---
@@ -138,8 +152,22 @@ export async function encryptMessage(text: string, key: CryptoKey): Promise<stri
 }
 
 export async function decryptMessage(ciphertextB64: string, key: CryptoKey): Promise<string> {
+    // This regex checks if the string is likely base64.
+    // It handles plaintext messages (like "Conversation started") which would otherwise cause 'atob' to fail.
+    const isBase64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(ciphertextB64);
+    if (!isBase64) {
+        return ciphertextB64;
+    }
+
     try {
         const ciphertextBytes = Uint8Array.from(atob(ciphertextB64), c => c.charCodeAt(0));
+        
+        // A valid message must have at least 12 bytes for the IV and 1 byte for content.
+        if (ciphertextBytes.length < 13) {
+            // This could be a very short plaintext message that accidentally looked like base64.
+            return ciphertextB64;
+        }
+
         const iv = ciphertextBytes.slice(0, 12);
         const encryptedContent = ciphertextBytes.slice(12);
 
@@ -151,12 +179,9 @@ export async function decryptMessage(ciphertextB64: string, key: CryptoKey): Pro
 
         return new TextDecoder().decode(decryptedContent);
     } catch (e: any) {
-        // If atob fails, it's likely an old plaintext message.
-        if (e instanceof DOMException && e.name === 'InvalidCharacterError') {
-            return ciphertextB64; // Return original text, assuming it's plaintext
-        }
-        // Any other error is a genuine decryption failure.
-        console.error("Decryption failed:", e);
+        // This will now robustly catch any error from either `atob` on malformed strings
+        // that slipped past the regex, or from `crypto.subtle.decrypt` on a key/data mismatch.
+        console.error("Decryption failed:", e.name, e.message);
         return "Failed to decrypt message.";
     }
 }
