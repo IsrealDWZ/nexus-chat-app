@@ -1,14 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import {
   signInWithEmailAndPassword,
-  signInWithPopup,
+  signInWithRedirect,
   GoogleAuthProvider,
+  getRedirectResult,
 } from 'firebase/auth';
 import { useAuth } from '@/firebase';
 
@@ -29,6 +30,29 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const auth = useAuth();
+
+  useEffect(() => {
+    if (!auth) return;
+
+    // When the component mounts, check if we're coming back from a Google sign-in redirect
+    getRedirectResult(auth)
+      .then((result) => {
+        if (result) {
+          // The user has successfully signed in.
+          // The AuthProvider will now handle profile creation and redirection.
+          // We can set the loading state to give user feedback.
+          setIsGoogleLoading(true);
+        }
+      })
+      .catch((error) => {
+        toast({
+          variant: 'destructive',
+          title: 'Google Sign-In Failed',
+          description: error.message,
+        });
+      });
+  }, [auth, toast]);
+
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -54,22 +78,12 @@ export default function LoginPage() {
     }
   };
 
-  const handleGoogleSignIn = async () => {
+  const handleGoogleSignIn = () => {
     if (!auth) return;
     setIsGoogleLoading(true);
     const provider = new GoogleAuthProvider();
-    try {
-      await signInWithPopup(auth, provider);
-      // On success, AuthProvider will detect the new user state and redirect automatically.
-    } catch (error: any) {
-      toast({
-        variant: 'destructive',
-        title: 'Google Sign-In Failed',
-        description: error.message,
-      });
-    } finally {
-      setIsGoogleLoading(false);
-    }
+    // This will redirect the user to the Google sign-in page.
+    signInWithRedirect(auth, provider);
   };
 
 

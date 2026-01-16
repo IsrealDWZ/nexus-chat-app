@@ -60,10 +60,12 @@ const syncUserProfile = async (user: User, firestore: any) => {
             // Also ensure keypair is created for new users
             await ensureKeyPair(user, firestore);
         } else {
-            // Existing user, just update their presence
+            // Existing user, just update their presence and profile info from provider
             await updateDoc(userDocRef, {
                 isOnline: true,
                 lastSeen: serverTimestamp(),
+                displayName: user.displayName,
+                photoURL: user.photoURL,
             });
         }
     } catch (error) {
@@ -73,7 +75,9 @@ const syncUserProfile = async (user: User, firestore: any) => {
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [profileSyncing, setProfileSyncing] = useState(false);
+  const loading = authLoading || profileSyncing;
   const router = useRouter();
   const pathname = usePathname();
   const auth = useAuth();
@@ -81,22 +85,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!auth) {
-        setLoading(false);
+        setAuthLoading(false);
         return;
     };
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setUser(user);
-      setLoading(false);
+
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      setUser(firebaseUser);
+      if (firebaseUser && firestore) {
+        setProfileSyncing(true);
+        await syncUserProfile(firebaseUser, firestore);
+        setProfileSyncing(false);
+      }
+      setAuthLoading(false);
     });
 
     return () => unsubscribe();
-  }, [auth]);
-
-  useEffect(() => {
-    if (user && firestore) {
-      syncUserProfile(user, firestore);
-    }
-  }, [user, firestore]);
+  }, [auth, firestore]);
 
   useEffect(() => {
     if (loading) return;
