@@ -72,7 +72,6 @@ async function fetchPublicKey(firestore: Firestore, userId: string): Promise<Cry
     try {
         const docSnap = await getDoc(pubKeyRef);
         if (!docSnap.exists()) {
-            console.error(`Public key for user ${userId} not found.`);
             return null;
         }
         const { key: publicKeyJwk } = docSnap.data();

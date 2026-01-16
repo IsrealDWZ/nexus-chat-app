@@ -45,13 +45,25 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId, decryp
     const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '🎉', '🤔', '💯', '👏', '🤯'];
 
     useEffect(() => {
-        if (chatType === 'conversation' && message.text && decryptionKey) {
-            setDecryptedText(null); // Reset for re-decryption if message changes
+        if (chatType !== 'conversation') {
+            setDecryptedText(message.text); // For group chats, text is plaintext
+            return;
+        }
+    
+        // From here, we are in a conversation
+        if (!message.text) {
+            setDecryptedText(''); // Handles empty text (e.g. deleted message text)
+            return;
+        }
+    
+        if (decryptionKey) {
+            setDecryptedText(null); // Shows "Decrypting..."
             decryptMessage(message.text, decryptionKey)
                 .then(setDecryptedText)
                 .catch(() => setDecryptedText('Failed to decrypt message.'));
         } else {
-            setDecryptedText(message.text); // For group chats or unencrypted messages
+            // This occurs if getConversationKey returned null, likely because other user has no public key.
+            setDecryptedText('Message cannot be displayed. A secure channel could not be established.');
         }
     }, [message.text, decryptionKey, chatType]);
 
