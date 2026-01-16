@@ -21,7 +21,7 @@ import { useRouter } from 'next/navigation';
 import ChatList from './chat/chat-list';
 import UserList from './chat/user-list';
 import ChatView from './chat/chat-view';
-import { collection, query, where } from 'firebase/firestore';
+import { collection, query, where, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu';
 import ProfileDialog from './chat/profile-dialog';
 
@@ -53,8 +53,16 @@ export default function ChatLayout() {
   const [isProfileDialogOpen, setIsProfileDialogOpen] = useState(false);
 
   const handleSignOut = async () => {
+    if (user && firestore) {
+      const userDocRef = doc(firestore, 'users', user.uid);
+      // Explicitly await the update to ensure it completes before sign-out and navigation.
+      await setDoc(userDocRef, {
+          isOnline: false,
+          lastSeen: serverTimestamp(),
+      }, { merge: true });
+    }
     await signOut(auth);
-    router.push('/login');
+    // The redirect is handled by the AuthProvider, so this is no longer needed here.
   };
 
   const handleChatSelect = (id: string, type: 'conversation' | 'group') => {
