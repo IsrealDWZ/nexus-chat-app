@@ -13,11 +13,13 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { ScrollArea } from '../ui/scroll-area';
 import type { Message, UserProfile } from '@/lib/types';
+import { getConversationKey, decryptMessage } from '@/lib/crypto';
 
 
 interface MessageListProps {
   chatId: string;
   chatType: 'conversation' | 'group';
+  otherUserId: string | null;
   onReply: (message: Message) => void;
 }
 
@@ -27,22 +29,47 @@ interface MessageBubbleProps {
     sender?: UserProfile;
     chatType: 'conversation' | 'group';
     chatId: string;
+    decryptionKey: CryptoKey | null;
     onReply: (message: Message) => void;
     allMessages: Message[];
     sendersMap: Map<string, UserProfile>;
 }
 
-function MessageBubble({ message, isOwnMessage, sender, chatType, chatId, onReply, allMessages, sendersMap }: MessageBubbleProps) {
+function MessageBubble({ message, isOwnMessage, sender, chatType, chatId, decryptionKey, onReply, allMessages, sendersMap }: MessageBubbleProps) {
     const { user } = useUser();
     const firestore = useFirestore();
     const { toast } = useToast();
     const [popoverOpen, setPopoverOpen] = useState(false);
+    const [decryptedText, setDecryptedText] = useState<string | null>(null);
+    const [decryptedReplyText, setDecryptedReplyText] = useState<string | null>(null);
     const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '🎉', '🤔', '💯', '👏', '🤯'];
+
+    useEffect(() => {
+        if (chatType === 'conversation' && message.text && decryptionKey) {
+            setDecryptedText(null); // Reset for re-decryption if message changes
+            decryptMessage(message.text, decryptionKey)
+                .then(setDecryptedText)
+                .catch(() => setDecryptedText('Failed to decrypt message.'));
+        } else {
+            setDecryptedText(message.text); // For group chats or unencrypted messages
+        }
+    }, [message.text, decryptionKey, chatType]);
 
     const repliedToMessage = useMemo(() => {
         if (!message.replyTo) return null;
         return allMessages.find(m => m.id === message.replyTo);
     }, [message.replyTo, allMessages]);
+    
+    useEffect(() => {
+        if (repliedToMessage && repliedToMessage.text && decryptionKey && chatType === 'conversation') {
+            setDecryptedReplyText(null);
+            decryptMessage(repliedToMessage.text, decryptionKey)
+                .then(setDecryptedReplyText)
+                .catch(() => setDecryptedReplyText('Could not load reply.'));
+        } else if (repliedToMessage) {
+            setDecryptedReplyText(repliedToMessage.text);
+        }
+    }, [repliedToMessage, decryptionKey, chatType]);
 
     const repliedToSender = useMemo(() => {
         if (!repliedToMessage) return null;
@@ -54,7 +81,6 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId, onRepl
 
     const isRead = useMemo(() => {
         if (!user || !message.readBy || !isOwnMessage) return false;
-        // A message is read if at least one person who is NOT the sender has read it.
         return message.readBy.some((readerId: string) => readerId !== user.uid);
     }, [message.readBy, user, isOwnMessage]);
 
@@ -70,7 +96,6 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId, onRepl
                 const reactions = data.reactions || {};
                 let existingReactionEmoji: string | null = null;
                 
-                // Find if user has an existing reaction
                 for (const key in reactions) {
                     if (reactions[key].includes(user.uid)) {
                         existingReactionEmoji = key;
@@ -78,22 +103,18 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId, onRepl
                     }
                 }
 
-                // If user clicked the same emoji they already reacted with, remove it (toggle off)
                 if (existingReactionEmoji === emoji) {
                     reactions[emoji] = reactions[emoji].filter((uid: string) => uid !== user.uid);
                     if (reactions[emoji].length === 0) {
                         delete reactions[emoji];
                     }
                 } else {
-                    // If user reacted with a different emoji, or has no reaction yet
-                    // Remove old reaction if it exists
                     if (existingReactionEmoji) {
                         reactions[existingReactionEmoji] = reactions[existingReactionEmoji].filter((uid: string) => uid !== user.uid);
                         if (reactions[existingReactionEmoji].length === 0) {
                             delete reactions[existingReactionEmoji];
                         }
                     }
-                    // Add new reaction
                     if (!reactions[emoji]) {
                         reactions[emoji] = [];
                     }
@@ -145,6 +166,8 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId, onRepl
         </div>
       )
     }
+    
+    const textToShow = decryptedText === null ? 'Decrypting...' : decryptedText;
 
     return (
       <div className="space-y-1" id={`message-${message.id}`}>
@@ -166,11 +189,11 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId, onRepl
                     className="mb-2 block rounded-md bg-black/10 p-2 text-sm"
                 >
                     <p className="font-semibold">{repliedToSender?.displayName}</p>
-                    <p className="truncate opacity-80">{repliedToMessage.text}</p>
+                    <p className="truncate opacity-80">{decryptedReplyText || '...'}</p>
                 </a>
             )}
             <div className="flex items-end gap-2">
-              <p className="text-sm break-words">{message.text}</p>
+              <p className="text-sm break-words">{textToShow}</p>
               <div className="flex-shrink-0 self-end">
                   <div className="flex items-center gap-1">
                       <p className={cn('text-xs', isOwnMessage ? 'text-primary-foreground/70' : 'text-muted-foreground')}>
@@ -267,10 +290,23 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId, onRepl
     );
 }
 
-export default function MessageList({ chatId, chatType, onReply }: MessageListProps) {
+export default function MessageList({ chatId, chatType, otherUserId, onReply }: MessageListProps) {
   const { user: currentUser } = useUser();
   const firestore = useFirestore();
   const bottomRef = useRef<HTMLDivElement>(null);
+  const [decryptionKey, setDecryptionKey] = useState<CryptoKey | null>(null);
+
+  useEffect(() => {
+    const fetchKey = async () => {
+        if (chatType === 'conversation' && otherUserId && currentUser && chatId) {
+            const key = await getConversationKey(chatId, otherUserId, currentUser, firestore);
+            setDecryptionKey(key);
+        } else {
+            setDecryptionKey(null);
+        }
+    };
+    fetchKey();
+  }, [chatId, chatType, otherUserId, currentUser, firestore]);
 
   const messagesQuery = useMemoFirebase(() => {
     if (!chatId || !firestore) return null;
@@ -352,6 +388,7 @@ export default function MessageList({ chatId, chatType, onReply }: MessageListPr
             sender={sendersMap.get(message.senderId)}
             chatType={chatType}
             chatId={chatId}
+            decryptionKey={decryptionKey}
             onReply={onReply}
             allMessages={messages}
             sendersMap={sendersMap}

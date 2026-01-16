@@ -7,6 +7,7 @@ import { useAuth, useFirestore } from '@/firebase';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { usePathname, useRouter } from 'next/navigation';
 import type { AuthContextType } from '@/hooks/use-auth';
+import { ensureKeyPair } from '@/lib/crypto';
 
 function LoadingScreen() {
     return (
@@ -75,6 +76,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const userDocRef = doc(firestore, 'users', user.uid);
     // Set user online on login and remove old status field
     setDoc(userDocRef, { isOnline: true, status: null }, { merge: true });
+
+    // Ensure user has an E2EE key pair
+    ensureKeyPair(user, firestore);
 
   }, [user, firestore]);
 

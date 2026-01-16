@@ -59,6 +59,24 @@
           "type": "string",
           "description": "Timestamp when the group was created.",
           "format": "date-time"
+        },
+        "photoURL": {
+            "type": "string",
+            "description": "URL of the group's avatar image.",
+            "format": "uri"
+        },
+        "archived": {
+            "type": "boolean",
+            "description": "Indicates if the group is archived."
+        },
+        "archivedAt": {
+            "type": "string",
+            "description": "Timestamp when the group was archived.",
+            "format": "date-time"
+        },
+        "archivedBy": {
+            "type": "string",
+            "description": "The UID of the user who archived the group."
         }
       },
       "required": [
@@ -93,6 +111,33 @@
           "items": {
             "type": "string"
           }
+        },
+        "deleted": {
+            "type": "boolean",
+            "description": "Indicates if the message is deleted."
+        },
+        "deletedAt": {
+            "type": "string",
+            "description": "Timestamp when the message was deleted.",
+            "format": "date-time"
+        },
+        "deletedBy": {
+            "type": "string",
+            "description": "The UID of the user who deleted the message."
+        },
+        "reactions": {
+          "type": "object",
+          "description": "A map of emoji reactions to a list of user UIDs.",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "replyTo": {
+          "type": "string",
+          "description": "The ID of the message this message is a reply to."
         }
       },
       "required": [
@@ -124,6 +169,13 @@
           "type": "string",
           "description": "Timestamp of the most recent message.",
           "format": "date-time"
+        },
+        "hidden": {
+          "type": "object",
+          "description": "A map where keys are user UIDs and values are booleans, indicating if the conversation is hidden for that user.",
+          "additionalProperties": {
+            "type": "boolean"
+          }
         }
       },
       "required": [
@@ -143,7 +195,7 @@
         },
         "text": {
           "type": "string",
-          "description": "The text content of the message."
+          "description": "The end-to-end encrypted text content of the message (ciphertext)."
         },
         "timestamp": {
           "type": "string",
@@ -156,6 +208,33 @@
           "items": {
             "type": "string"
           }
+        },
+        "deleted": {
+            "type": "boolean",
+            "description": "Indicates if the message is deleted."
+        },
+        "deletedAt": {
+            "type": "string",
+            "description": "Timestamp when the message was deleted.",
+            "format": "date-time"
+        },
+        "deletedBy": {
+            "type": "string",
+            "description": "The UID of the user who deleted the message."
+        },
+        "reactions": {
+          "type": "object",
+          "description": "A map of emoji reactions to a list of user UIDs.",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "replyTo": {
+          "type": "string",
+          "description": "The ID of the message this message is a reply to."
         }
       },
       "required": [
@@ -163,6 +242,19 @@
         "text",
         "timestamp"
       ]
+    },
+    "PublicKey": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "PublicKey",
+      "type": "object",
+      "description": "Stores a user's public key for end-to-end encryption.",
+      "properties": {
+        "key": {
+          "type": "object",
+          "description": "The user's public key in JSON Web Key (JWK) format."
+        }
+      },
+      "required": ["key"]
     }
   },
   "auth": {
@@ -182,6 +274,16 @@
             "$ref": "#/entities/UserProfile"
           },
           "description": "Stores public user profile data, accessible by any authenticated user for features like searching for contacts. The 'userId' parameter corresponds to the Firebase Auth UID."
+        }
+      },
+      {
+        "path": "/publicKeys/{userId}",
+        "definition": {
+          "entityName": "PublicKey",
+          "schema": {
+            "$ref": "#/entities/PublicKey"
+          },
+          "description": "Stores user public keys for End-to-End Encryption (E2EE)."
         }
       },
       {

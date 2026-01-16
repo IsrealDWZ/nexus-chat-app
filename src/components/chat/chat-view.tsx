@@ -9,6 +9,7 @@ import type { UserProfile, Message } from '@/lib/types';
 interface ChatViewProps {
   chatId: string | null;
   chatType: 'conversation' | 'group' | null;
+  otherUserId: string | null;
   chatMembers?: string[];
   chatName?: string;
   chatOwnerId?: string;
@@ -18,7 +19,7 @@ interface ChatViewProps {
   onChatSelect: (id: string | null, type: 'conversation' | 'group' | null) => void;
 }
 
-export default function ChatView({ chatId, chatType, chatMembers, chatName, chatOwnerId, isArchived, usersMap, isUsersLoading, onChatSelect }: ChatViewProps) {
+export default function ChatView({ chatId, chatType, otherUserId, chatMembers, chatName, chatOwnerId, isArchived, usersMap, isUsersLoading, onChatSelect }: ChatViewProps) {
     const [replyingTo, setReplyingTo] = useState<Message | null>(null);
 
     if (!chatId || !chatType) {
@@ -54,11 +55,13 @@ export default function ChatView({ chatId, chatType, chatMembers, chatName, chat
             <MessageList 
                 chatId={chatId} 
                 chatType={chatType}
+                otherUserId={otherUserId}
                 onReply={setReplyingTo}
             />
             <MessageInput 
                 chatId={chatId} 
                 chatType={chatType} 
+                otherUserId={otherUserId}
                 disabled={isArchived}
                 replyingTo={replyingTo}
                 replyingToSender={replyingToSender}

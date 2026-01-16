@@ -8,18 +8,20 @@ import { Input } from '@/components/ui/input';
 import { SendHorizonal, X } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import type { Message, UserProfile } from '@/lib/types';
+import { getConversationKey, encryptMessage } from '@/lib/crypto';
 
 
 interface MessageInputProps {
   chatId: string;
   chatType: 'conversation' | 'group';
+  otherUserId: string | null;
   disabled?: boolean;
   replyingTo: Message | null;
   replyingToSender: UserProfile | null;
   onCancelReply: () => void;
 }
 
-export default function MessageInput({ chatId, chatType, disabled, replyingTo, replyingToSender, onCancelReply }: MessageInputProps) {
+export default function MessageInput({ chatId, chatType, otherUserId, disabled, replyingTo, replyingToSender, onCancelReply }: MessageInputProps) {
   const [message, setMessage] = useState('');
   const { user } = useUser();
   const firestore = useFirestore();
@@ -32,11 +34,27 @@ export default function MessageInput({ chatId, chatType, disabled, replyingTo, r
     const messageText = message.trim();
     setMessage('');
 
+    let textToSend = messageText;
+
+    if (chatType === 'conversation' && otherUserId) {
+      const key = await getConversationKey(chatId, otherUserId, user, firestore);
+      if (key) {
+        textToSend = await encryptMessage(messageText, key);
+      } else {
+        toast({
+          variant: 'destructive',
+          title: 'Encryption Error',
+          description: 'Could not establish secure channel. Message not sent.',
+        });
+        return;
+      }
+    }
+
     const collectionPath = `${chatType}s/${chatId}/messages`;
     const messagesCollection = collection(firestore, collectionPath);
     
     const newMessage: any = {
-      text: messageText,
+      text: textToSend,
       senderId: user.uid,
       timestamp: serverTimestamp(),
       readBy: [],
@@ -52,7 +70,7 @@ export default function MessageInput({ chatId, chatType, disabled, replyingTo, r
       if (chatType === 'conversation') {
         const conversationRef = doc(firestore, 'conversations', chatId);
         await updateDoc(conversationRef, {
-          lastMessage: messageText,
+          lastMessage: '🔒 Encrypted Message',
           updatedAt: serverTimestamp(),
         });
       }

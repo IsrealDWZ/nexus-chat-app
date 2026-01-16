@@ -138,6 +138,12 @@ export default function ChatLayout() {
 
   }, [activeChat, allConversations, groups]);
 
+  const otherUserId = useMemo(() => {
+    if (activeChatDetails?.type !== 'conversation' || !activeChatDetails.members || !user) return null;
+    return activeChatDetails.members.find(uid => uid !== user.uid) ?? null;
+  }, [activeChatDetails, user]);
+
+
   const sidebarView = (
     <>
       <SidebarHeader>
@@ -199,6 +205,7 @@ export default function ChatLayout() {
           <ChatView
             chatId={activeChatDetails?.id || null}
             chatType={activeChatDetails?.type || null}
+            otherUserId={otherUserId}
             chatMembers={activeChatDetails?.members}
             chatName={activeChatDetails?.name}
             chatOwnerId={activeChatDetails?.ownerId}
@@ -226,6 +233,7 @@ export default function ChatLayout() {
         <ChatView 
             chatId={activeChatDetails?.id || null} 
             chatType={activeChatDetails?.type || null}
+            otherUserId={otherUserId}
             chatMembers={activeChatDetails?.members}
             chatName={activeChatDetails?.name}
             chatOwnerId={activeChatDetails?.ownerId}
