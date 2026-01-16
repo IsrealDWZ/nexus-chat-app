@@ -61,7 +61,7 @@ export default function MessageInput({ chatId, chatType, disabled }: MessageInpu
       <form onSubmit={handleSendMessage} className="flex items-center gap-2">
         <Input
           type="text"
-          placeholder={disabled ? 'This group is archived' : 'Type a message...'}
+          placeholder={disabled ? 'This group is read-only' : 'Type a message...'}
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           className="flex-1"

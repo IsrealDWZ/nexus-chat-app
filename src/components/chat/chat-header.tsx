@@ -7,7 +7,7 @@ import { SidebarTrigger } from '@/components/ui/sidebar';
 import UserAvatar from '@/components/user-avatar';
 import { Skeleton } from '../ui/skeleton';
 import { Button } from '../ui/button';
-import { MoreVertical, UserPlus, LogOut, Archive } from 'lucide-react';
+import { MoreVertical, UserPlus, LogOut, Trash2 } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from '../ui/dropdown-menu';
 import ManageMembersDialog from './manage-members-dialog';
 import { useToast } from '@/hooks/use-toast';
@@ -81,7 +81,7 @@ export default function ChatHeader({ type, chatId, members, name, ownerId, isArc
     }
   };
 
-  const handleArchiveGroup = async () => {
+  const handleDeleteGroup = async () => {
     if (!currentUser || !isGroupOwner) return;
     const groupRef = doc(firestore, 'groups', chatId);
     try {
@@ -91,13 +91,13 @@ export default function ChatHeader({ type, chatId, members, name, ownerId, isArc
         archivedBy: currentUser.uid,
       });
       toast({
-        title: 'Group Archived',
-        description: `The group "${name}" has been archived and is now read-only.`,
+        title: 'Group Deleted',
+        description: `The group "${name}" has been deleted and is now read-only.`,
       });
     } catch (error: any) {
       toast({
         variant: 'destructive',
-        title: 'Error archiving group',
+        title: 'Error deleting group',
         description: error.message,
       });
     }
@@ -174,20 +174,20 @@ export default function ChatHeader({ type, chatId, members, name, ownerId, isArc
                              <AlertDialog>
                                 <AlertDialogTrigger asChild>
                                     <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="text-destructive">
-                                        <Archive className="mr-2 h-4 w-4" />
-                                        <span>Archive Group</span>
+                                        <Trash2 className="mr-2 h-4 w-4" />
+                                        <span>Delete Group</span>
                                     </DropdownMenuItem>
                                 </AlertDialogTrigger>
                                 <AlertDialogContent>
                                     <AlertDialogHeader>
-                                        <AlertDialogTitle>Are you sure you want to archive this group?</AlertDialogTitle>
+                                        <AlertDialogTitle>Are you sure you want to delete this group?</AlertDialogTitle>
                                         <AlertDialogDescription>
-                                            Archiving a group is permanent. Members will no longer be able to send messages or be added/removed.
+                                            This will make the group read-only for all members. You won't be able to send messages or add/remove members. This action cannot be undone.
                                         </AlertDialogDescription>
                                     </AlertDialogHeader>
                                     <AlertDialogFooter>
                                         <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                        <AlertDialogAction onClick={handleArchiveGroup} className="bg-destructive hover:bg-destructive/90">Archive</AlertDialogAction>
+                                        <AlertDialogAction onClick={handleDeleteGroup} className="bg-destructive hover:bg-destructive/90">Delete</AlertDialogAction>
                                     </AlertDialogFooter>
                                 </AlertDialogContent>
                             </AlertDialog>
