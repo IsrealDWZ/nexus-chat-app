@@ -12,8 +12,7 @@ import {
   GoogleAuthProvider,
   getRedirectResult,
 } from 'firebase/auth';
-import { useAuth, useFirestore } from '@/firebase';
-import { doc, setDoc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { useAuth } from '@/firebase';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -32,7 +31,6 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(true); // Start true to handle redirect
   const auth = useAuth();
-  const firestore = useFirestore();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -49,29 +47,14 @@ export default function LoginPage() {
       try {
         const result = await getRedirectResult(auth);
         if (result) {
-          const user = result.user;
-          const userDocRef = doc(firestore, 'users', user.uid);
-          const userDoc = await getDoc(userDocRef);
-
-          if (userDoc.exists()) {
-            await updateDoc(userDocRef, {
-              isOnline: true,
-              displayName: user.displayName,
-              photoURL: user.photoURL,
-            });
-          } else {
-            await setDoc(userDocRef, {
-              uid: user.uid,
-              displayName: user.displayName,
-              email: user.email,
-              photoURL: user.photoURL,
-              isOnline: true,
-              createdAt: serverTimestamp(),
-            });
-          }
-          router.push('/');
+          // Auth state will be handled by AuthProvider's onAuthStateChanged.
+          // AuthProvider will also handle profile sync and redirect to '/'.
+          // We just need to stay on this page and show a loading indicator.
+          // isGoogleLoading is already true, which is what we want.
+          // The router.push will be handled by the AuthProvider.
         } else {
-          setIsGoogleLoading(false); // No redirect result, stop loading
+          // No redirect result, user is on the login page normally.
+          setIsGoogleLoading(false); 
         }
       } catch (error: any) {
         toast({
@@ -83,13 +66,13 @@ export default function LoginPage() {
       }
     };
     processRedirect();
-  }, [auth, firestore, router, toast]);
+  }, [auth, toast]);
 
   const onSubmit = async (values: z.infer<typeof formSchema>) => {
     setIsLoading(true);
     try {
       await signInWithEmailAndPassword(auth, values.email, values.password);
-      router.push('/');
+      // AuthProvider will handle the redirect
     } catch (error: any) {
       toast({
         variant: 'destructive',

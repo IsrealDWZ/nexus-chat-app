@@ -4,7 +4,7 @@ import React, { createContext, useState, useEffect } from 'react';
 import type { User } from 'firebase/auth';
 import { onAuthStateChanged } from 'firebase/auth';
 import { useAuth, useFirestore } from '@/firebase';
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { usePathname, useRouter } from 'next/navigation';
 import type { AuthContextType } from '@/hooks/use-auth';
 import { ensureKeyPair } from '@/lib/crypto';
@@ -74,8 +74,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!user || !firestore) return;
   
     const userDocRef = doc(firestore, 'users', user.uid);
-    // Set user online on login and remove old status field
-    setDoc(userDocRef, { isOnline: true, status: null }, { merge: true });
+
+    const syncUserProfile = async () => {
+      try {
+        const userDoc = await getDoc(userDocRef);
+
+        const profileData = {
+            displayName: user.displayName,
+            email: user.email,
+            photoURL: user.photoURL,
+        };
+
+        if (userDoc.exists()) {
+          // If user exists, update their online status and sync profile info
+          await updateDoc(userDocRef, {
+            ...profileData,
+            isOnline: true,
+            lastSeen: serverTimestamp(),
+          });
+        } else {
+          // If user does not exist, create their profile
+          await setDoc(userDocRef, {
+            ...profileData,
+            uid: user.uid,
+            isOnline: true,
+            createdAt: serverTimestamp(),
+            lastSeen: serverTimestamp(),
+            unreadCounts: {},
+          });
+        }
+      } catch (error) {
+        console.error("Error syncing user profile:", error);
+      }
+    };
+    
+    syncUserProfile();
 
     // Ensure user has an E2EE key pair
     ensureKeyPair(user, firestore);

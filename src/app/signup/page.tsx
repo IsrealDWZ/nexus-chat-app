@@ -7,8 +7,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { useAuth, useFirestore } from '@/firebase';
+import { useAuth } from '@/firebase';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -33,7 +32,6 @@ export default function SignupPage() {
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
   const auth = useAuth();
-  const firestore = useFirestore();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -51,20 +49,13 @@ export default function SignupPage() {
       const userCredential = await createUserWithEmailAndPassword(auth, values.email, values.password);
       const user = userCredential.user;
 
+      // This is still needed to set the display name on the Auth user object itself.
+      // AuthProvider will use this user object to create the Firestore doc.
       await updateProfile(user, {
         displayName: values.displayName,
       });
-
-      await setDoc(doc(firestore, 'users', user.uid), {
-        uid: user.uid,
-        displayName: values.displayName,
-        email: user.email,
-        photoURL: null,
-        isOnline: true,
-        createdAt: serverTimestamp(),
-      });
       
-      router.push('/');
+      // AuthProvider will handle creating the user document in Firestore and redirecting.
     } catch (error: any) {
       toast({
         variant: 'destructive',
