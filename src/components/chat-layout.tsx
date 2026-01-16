@@ -55,13 +55,21 @@ export default function ChatLayout() {
   
   const conversationsQuery = useMemoFirebase(() => {
     if (!user || !firestore) return null;
+    // The '!=' query is not supported by Firestore in this manner and was causing a permissions error.
+    // We will query all conversations for the user and then filter them on the client.
     return query(
       collection(firestore, 'conversations'),
-      where('members', 'array-contains', user.uid),
-      where(`hidden.${user.uid}`, '!=', true)
+      where('members', 'array-contains', user.uid)
     );
   }, [user, firestore]);
-  const { data: conversations } = useCollection<Conversation>(conversationsQuery);
+  const { data: allConversations } = useCollection<Conversation>(conversationsQuery);
+
+  const conversations = useMemo(() => {
+    if (!allConversations || !user) return [];
+    // Client-side filtering to hide conversations that the user has "deleted".
+    return allConversations.filter(convo => !(convo.hidden && convo.hidden[user.uid]));
+  }, [allConversations, user]);
+
 
   const groupsQuery = useMemoFirebase(() => {
     if (!user || !firestore) return null;
@@ -74,8 +82,8 @@ export default function ChatLayout() {
   
   const allMemberIds = useMemo(() => {
     const ids = new Set<string>();
-    if (conversations) {
-        conversations.forEach(c => c.members.forEach(id => ids.add(id)));
+    if (allConversations) {
+        allConversations.forEach(c => c.members.forEach(id => ids.add(id)));
     }
     if (groups) {
         groups.forEach(g => g.members.forEach(id => ids.add(id)));
@@ -84,7 +92,7 @@ export default function ChatLayout() {
         ids.delete(user.uid);
     }
     return Array.from(ids);
-  }, [conversations, groups, user]);
+  }, [allConversations, groups, user]);
 
   const usersQuery = useMemoFirebase(() => {
       if (!firestore || allMemberIds.length === 0) return null;
@@ -107,7 +115,7 @@ export default function ChatLayout() {
     if (!activeChat) return null;
 
     if (activeChat.type === 'conversation') {
-        const convo = conversations?.find(c => c.id === activeChat.id);
+        const convo = allConversations?.find(c => c.id === activeChat.id);
         if (!convo) return null;
         return {
             id: convo.id,
@@ -130,7 +138,7 @@ export default function ChatLayout() {
         }
     }
 
-  }, [activeChat, conversations, groups]);
+  }, [activeChat, allConversations, groups]);
 
 
   return (
