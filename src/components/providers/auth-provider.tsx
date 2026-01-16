@@ -74,7 +74,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   
     const userDocRef = doc(firestore, 'users', user.uid);
     // Set user online on login.
-    // The `status` field is removed to ensure consistency.
     setDoc(userDocRef, { isOnline: true }, { merge: true });
 
     // The explicit sign-out is handled in ChatLayout, which is more reliable.
