@@ -40,6 +40,37 @@ export const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 const publicRoutes = ['/login', '/signup'];
 
+const syncUserProfile = async (user: User, firestore: any) => {
+    if (!user || !firestore) return;
+    const userDocRef = doc(firestore, 'users', user.uid);
+    try {
+        const userDoc = await getDoc(userDocRef);
+        if (!userDoc.exists()) {
+            // User is new (e.g., first Google login or just signed up)
+            await setDoc(userDocRef, {
+                uid: user.uid,
+                displayName: user.displayName,
+                email: user.email,
+                photoURL: user.photoURL,
+                isOnline: true,
+                createdAt: serverTimestamp(),
+                lastSeen: serverTimestamp(),
+                unreadCounts: {},
+            });
+            // Also ensure keypair is created for new users
+            await ensureKeyPair(user, firestore);
+        } else {
+            // Existing user, just update their presence
+            await updateDoc(userDocRef, {
+                isOnline: true,
+                lastSeen: serverTimestamp(),
+            });
+        }
+    } catch (error) {
+        console.error("Error syncing user profile:", error);
+    }
+};
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -49,7 +80,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const firestore = useFirestore();
 
   useEffect(() => {
-    if (!auth) return;
+    if (!auth) {
+        setLoading(false);
+        return;
+    };
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setUser(user);
       setLoading(false);
@@ -59,42 +93,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [auth]);
 
   useEffect(() => {
+    if (user && firestore) {
+      syncUserProfile(user, firestore);
+    }
+  }, [user, firestore]);
+
+  useEffect(() => {
     if (loading) return;
 
     const isPublicRoute = publicRoutes.includes(pathname);
 
-    if (!user && !isPublicRoute) {
-      router.push('/login');
+    if (user && isPublicRoute) {
+        router.push('/');
+    } else if (!user && !isPublicRoute) {
+        router.push('/login');
     }
-    // We no longer redirect if user is on a public route.
-    // The login/signup pages will handle redirecting away on success.
   }, [user, loading, pathname, router]);
-  
-  useEffect(() => {
-    // This effect is for maintaining presence status for an active session.
-    if (!user || !firestore) return;
-  
-    const userDocRef = doc(firestore, 'users', user.uid);
-
-    const updateUserStatus = async () => {
-      try {
-        // We only update the online status here. Profile creation is handled
-        // by the login/signup pages to avoid race conditions.
-        await updateDoc(userDocRef, {
-            isOnline: true,
-            lastSeen: serverTimestamp(),
-        });
-      } catch (error) {
-        // This might fail if the doc doesn't exist yet, which is OK.
-        // The login/signup flow will create it.
-        console.warn("Could not update user online status (document might not exist yet).", error);
-      }
-    };
-    
-    updateUserStatus();
-
-  }, [user, firestore]);
-
 
   const isPublicRoute = publicRoutes.includes(pathname);
   if (loading || (!user && !isPublicRoute)) {

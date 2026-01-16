@@ -2,13 +2,11 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
-import { useAuth, useFirestore } from '@/firebase';
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { useAuth } from '@/firebase';
 
 
 import { Button } from '@/components/ui/button';
@@ -16,7 +14,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
-import { ensureKeyPair } from '@/lib/crypto';
 
 const formSchema = z
   .object({
@@ -31,11 +28,9 @@ const formSchema = z
   });
 
 export default function SignupPage() {
-  const router = useRouter();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
   const auth = useAuth();
-  const firestore = useFirestore();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -48,8 +43,8 @@ export default function SignupPage() {
   });
 
   const onSubmit = async (values: z.infer<typeof formSchema>) => {
-    if (!firestore) {
-        toast({ variant: 'destructive', title: 'Database not available', description: 'Please try again later.' });
+    if (!auth) {
+        toast({ variant: 'destructive', title: 'Authentication service not available', description: 'Please try again later.' });
         return;
     }
     setIsLoading(true);
@@ -58,29 +53,13 @@ export default function SignupPage() {
       const user = userCredential.user;
 
       // This updates the user's profile on the Firebase Auth object.
+      // Firestore document creation is now handled by AuthProvider.
       await updateProfile(user, {
         displayName: values.displayName,
       });
-      
-      // Explicitly create the user document in Firestore.
-      const userDocRef = doc(firestore, 'users', user.uid);
-      await setDoc(userDocRef, {
-        uid: user.uid,
-        displayName: values.displayName,
-        email: user.email,
-        photoURL: user.photoURL, // will be null, but that's correct
-        isOnline: true,
-        createdAt: serverTimestamp(),
-        lastSeen: serverTimestamp(),
-        unreadCounts: {},
-      });
 
-      // Ensure crypto keys are generated for the new user.
-      await ensureKeyPair(user, firestore);
-
-      // Now that the user is created and profile exists, redirect to the main app.
-      router.push('/');
-
+      // On success, AuthProvider will detect the new user, create the firestore doc,
+      // and redirect to the main app.
     } catch (error: any) {
       toast({
         variant: 'destructive',

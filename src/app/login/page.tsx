@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -11,62 +10,26 @@ import {
   signInWithRedirect,
   GoogleAuthProvider,
   getRedirectResult,
-  type User,
 } from 'firebase/auth';
-import { useAuth, useFirestore } from '@/firebase';
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { useAuth } from '@/firebase';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
-import { ensureKeyPair } from '@/lib/crypto';
 
 const formSchema = z.object({
   email: z.string().email({ message: 'Please enter a valid email.' }),
   password: z.string().min(1, { message: 'Password is required.' }),
 });
 
-// This function creates a user profile ONLY if one doesn't already exist.
-// It's critical for the Google Redirect flow to ensure new users get a profile doc.
-const syncUserProfileOnLogin = async (user: User, firestore: any) => {
-  if (!user || !firestore) return;
-  const userDocRef = doc(firestore, 'users', user.uid);
-  try {
-    const userDoc = await getDoc(userDocRef);
-    if (!userDoc.exists()) {
-      // User is new, create the document with all info from Google/Auth
-      await setDoc(userDocRef, {
-        uid: user.uid,
-        displayName: user.displayName,
-        email: user.email,
-        photoURL: user.photoURL,
-        isOnline: true,
-        createdAt: serverTimestamp(),
-        lastSeen: serverTimestamp(),
-        unreadCounts: {},
-      });
-      // Also ensure keypair is created for new users
-      await ensureKeyPair(user, firestore);
-    }
-    // If user already exists, we do nothing here.
-    // The AuthProvider's own sync will handle updating the `isOnline` status.
-  } catch (error) {
-    console.error("Error creating user profile on login:", error);
-    // This is a critical error but we'll let the user proceed.
-    // The AuthProvider might recover this, or they'll have a degraded experience.
-  }
-};
-
 
 export default function LoginPage() {
-  const router = useRouter();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(true); // Start true to handle redirect
   const auth = useAuth();
-  const firestore = useFirestore();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -77,20 +40,14 @@ export default function LoginPage() {
   });
 
   useEffect(() => {
-    if (!auth || !firestore) return;
+    if (!auth) return;
 
     const processRedirect = async () => {
       try {
-        const result = await getRedirectResult(auth);
-        if (result) {
-          // A user has signed in via redirect.
-          // Create their profile if they are new, then redirect.
-          await syncUserProfileOnLogin(result.user, firestore);
-          router.push('/');
-        } else {
-          // No redirect in progress, so we're not loading for Google.
-          setIsGoogleLoading(false);
-        }
+        await getRedirectResult(auth);
+        // If result is not null, onAuthStateChanged in AuthProvider will handle everything.
+        // If result is null, it means no redirect was in progress.
+        setIsGoogleLoading(false);
       } catch (error: any) {
         toast({
           variant: 'destructive',
@@ -101,14 +58,14 @@ export default function LoginPage() {
       }
     };
     processRedirect();
-  }, [auth, firestore, router, toast]);
+  }, [auth, toast]);
 
   const onSubmit = async (values: z.infer<typeof formSchema>) => {
+    if (!auth) return;
     setIsLoading(true);
     try {
       await signInWithEmailAndPassword(auth, values.email, values.password);
-      // On success, redirect. AuthProvider will handle the 'isOnline' update.
-      router.push('/');
+      // On success, AuthProvider will detect the new user state and redirect automatically.
     } catch (error: any) {
       toast({
         variant: 'destructive',
@@ -120,11 +77,11 @@ export default function LoginPage() {
   };
 
   const handleGoogleSignIn = async () => {
+    if (!auth) return;
     setIsGoogleLoading(true);
     const provider = new GoogleAuthProvider();
     try {
       await signInWithRedirect(auth, provider);
-      // The page will redirect, so no further code here will execute.
     } catch (error: any) {
       toast({
         variant: 'destructive',
