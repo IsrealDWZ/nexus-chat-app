@@ -24,7 +24,7 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId }: { me
     const firestore = useFirestore();
     const { toast } = useToast();
     const [popoverOpen, setPopoverOpen] = useState(false);
-    const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+    const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '🎉', '🤔', '💯', '👏', '🤯'];
     
     const timestamp = message.timestamp?.toDate();
     const formattedTime = timestamp ? format(timestamp, 'p') : 'Sending...';
@@ -164,7 +164,7 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId }: { me
                       </Button>
                   </PopoverTrigger>
                   <PopoverContent className="w-auto p-1">
-                      <div className="flex gap-1">
+                      <div className="flex flex-wrap gap-1">
                           {EMOJIS.map(emoji => (
                               <Button
                                   key={emoji}
