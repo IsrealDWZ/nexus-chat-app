@@ -72,45 +72,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!user || !firestore) return;
   
-    // Capture the UID for the cleanup function to use.
-    const userUid = user.uid;
-  
-    // Set user online on login
-    const userDocRef = doc(firestore, 'users', userUid);
+    const userDocRef = doc(firestore, 'users', user.uid);
+    // Set user online on login.
+    // The `status` field is removed to ensure consistency.
     setDoc(userDocRef, { isOnline: true }, { merge: true });
-  
-    // Function to mark user as offline
-    const goOffline = () => {
-      setDoc(userDocRef, {
-        isOnline: false,
-        lastSeen: serverTimestamp(),
-      }, { merge: true });
-    };
-  
-    // Set user offline on closing the tab/browser
-    const handleBeforeUnload = () => {
-      if (auth.currentUser?.uid === userUid) {
-        goOffline();
-      }
-    };
-    
-    window.addEventListener('beforeunload', handleBeforeUnload);
-  
-    // This cleanup function will run when the user logs out or the component unmounts.
-    return () => {
-      window.removeEventListener('beforeunload', handleBeforeUnload);
-      
-      // Check if the currently signed-in user (if any) matches the user from this effect's scope.
-      // This is a safeguard for when the component unmounts for reasons other than logout.
-      // On explicit logout, this will set the correct user offline.
-      if (auth.currentUser && auth.currentUser.uid === userUid) {
-        goOffline();
-      } else if (!auth.currentUser) {
-        // This case handles explicit sign-out where auth.currentUser is already null.
-        goOffline();
-      }
-    };
-  }, [user, auth, firestore]);
+
+    // The explicit sign-out is handled in ChatLayout, which is more reliable.
+    // The previous implementation using `beforeunload` and effect cleanup
+    // was unreliable and created race conditions.
+  }, [user, firestore]);
 
 
   const isPublicRoute = publicRoutes.includes(pathname);
