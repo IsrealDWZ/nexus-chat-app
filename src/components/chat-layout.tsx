@@ -225,7 +225,7 @@ export default function ChatLayout() {
           </Button>
         </div>
       </SidebarHeader>
-      <SidebarContent className="p-0">
+      <SidebarContent className="p-0 flex flex-col">
         <SidebarMenu className="p-2">
           <SidebarMenuItem>
             <SidebarMenuButton isActive={activeTab === 'chats'} onClick={() => setActiveTab('chats')}>
@@ -240,20 +240,21 @@ export default function ChatLayout() {
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
-
-        {activeTab === 'chats' ? (
-          <ChatList
-            onChatSelect={handleChatSelect}
-            activeChatId={activeChat?.id}
-            conversations={conversations || []}
-            groups={groups || []}
-            usersMap={usersMap}
-            isUsersLoading={isUsersLoading}
-            currentUserProfile={currentUserProfile}
-          />
-        ) : (
-          <UserList onChatSelect={handleChatSelect} />
-        )}
+        <div className="flex-1 min-h-0 overflow-y-auto">
+            {activeTab === 'chats' ? (
+            <ChatList
+                onChatSelect={handleChatSelect}
+                activeChatId={activeChat?.id}
+                conversations={conversations || []}
+                groups={groups || []}
+                usersMap={usersMap}
+                isUsersLoading={isUsersLoading}
+                currentUserProfile={currentUserProfile}
+            />
+            ) : (
+            <UserList onChatSelect={handleChatSelect} />
+            )}
+        </div>
       </SidebarContent>
       <SidebarFooter>
         <Button variant="ghost" className="w-full justify-start gap-2" onClick={() => setIsSignOutDialogOpen(true)}>
