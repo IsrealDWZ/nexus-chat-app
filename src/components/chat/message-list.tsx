@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCollection, useFirestore, useUser, useMemoFirebase } from '@/firebase';
-import { collection, orderBy, query, doc, updateDoc, arrayUnion, serverTimestamp, where, runTransaction, type Timestamp } from 'firebase/firestore';
+import { collection, orderBy, query, doc, updateDoc, arrayUnion, serverTimestamp, where, runTransaction, type Timestamp, onSnapshot } from 'firebase/firestore';
 import { cn } from '@/lib/utils';
 import UserAvatar from '@/components/user-avatar';
 import { Skeleton } from '../ui/skeleton';
@@ -354,17 +354,64 @@ export default function MessageList({ chatId, chatType, otherUserId, onReply, cl
     return [...allIds];
   }, [messages]);
 
-  const usersQuery = useMemoFirebase(() => {
-    if (senderIds.length === 0 || !firestore) return null;
-    return query(collection(firestore, 'users'), where('uid', 'in', senderIds));
-  }, [senderIds, firestore]);
+  const [sendersMap, setSendersMap] = useState<Map<string, UserProfile>>(new Map());
+  const [areSendersLoading, setAreSendersLoading] = useState(false);
 
-  const { data: senders, isLoading: areSendersLoading } = useCollection<UserProfile>(usersQuery);
+  useEffect(() => {
+    if (!firestore || senderIds.length === 0) {
+        setSendersMap(new Map());
+        setAreSendersLoading(false);
+        return;
+    }
 
-  const sendersMap = useMemo(() => {
-    if (!senders) return new Map<string, UserProfile>();
-    return new Map(senders.map(s => [s.uid, s]));
-  }, [senders]);
+    setAreSendersLoading(true);
+    const uniqueUserIds = Array.from(new Set(senderIds));
+
+    const chunks: string[][] = [];
+    for (let i = 0; i < uniqueUserIds.length; i += 30) {
+        chunks.push(uniqueUserIds.slice(i, i + 30));
+    }
+
+    const usersData = new Map<string, UserProfile>();
+    const initialLoads = new Set<string>();
+
+    const unsubscribes = chunks.map((chunk, index) => {
+        if (chunk.length === 0) return () => {};
+        const q = query(collection(firestore, 'users'), where('uid', 'in', chunk));
+        
+        return onSnapshot(q, (snapshot) => {
+            snapshot.docChanges().forEach(change => {
+                 if (change.type === 'removed') {
+                    usersData.delete(change.doc.id);
+                } else {
+                    usersData.set(change.doc.id, { id: change.doc.id, ...change.doc.data() } as UserProfile);
+                }
+            });
+
+            setSendersMap(new Map(usersData));
+
+            if (!initialLoads.has(String(index))) {
+                initialLoads.add(String(index));
+                if (initialLoads.size === chunks.length) {
+                    setAreSendersLoading(false);
+                }
+            }
+        }, (error) => {
+            console.error(`Error fetching sender batch ${index}:`, error);
+            if (!initialLoads.has(String(index))) {
+                initialLoads.add(String(index));
+                if (initialLoads.size === chunks.length) {
+                    setAreSendersLoading(false);
+                }
+            }
+        });
+    });
+
+    return () => {
+        unsubscribes.forEach(unsub => unsub());
+    };
+}, [firestore, senderIds]);
+
 
   useEffect(() => {
     if (!messages || !currentUser) return;

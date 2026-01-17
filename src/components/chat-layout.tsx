@@ -13,14 +13,14 @@ import {
   SidebarInset,
 } from '@/components/ui/sidebar';
 import { signOut } from 'firebase/auth';
-import { useAuth, useFirestore, useUser, useCollection, useMemoFirebase, useDoc } from '@/firebase';
+import { useAuth, useFirestore, useUser, useCollection, useMemoFirebase } from '@/firebase';
 import UserAvatar from '@/components/user-avatar';
 import { LogOut, MessageSquare, Users, Settings } from 'lucide-react';
 import { Button } from './ui/button';
 import ChatList from './chat/chat-list';
 import UserList from './chat/user-list';
 import ChatView from './chat/chat-view';
-import { collection, query, where, doc, setDoc, serverTimestamp, updateDoc, deleteField } from 'firebase/firestore';
+import { collection, query, where, doc, setDoc, serverTimestamp, updateDoc, deleteField, onSnapshot } from 'firebase/firestore';
 import ProfileDialog from './chat/profile-dialog';
 import type { Conversation, Group, UserProfile } from '@/lib/types';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -113,26 +113,64 @@ export default function ChatLayout() {
     return Array.from(ids).sort();
   }, [allConversations, groups, user]);
 
-  const usersQuery = useMemoFirebase(() => {
-      if (!firestore || allMemberIds.length === 0) return null;
-      // Firestore 'in' queries are limited to 30 items.
-      // For a production app, this would need pagination or a different query strategy.
-      if (allMemberIds.length > 30) {
-        console.warn(`Querying for ${allMemberIds.length} users, which exceeds Firestore's limit of 30 for 'in' queries. The user list may be incomplete.`);
-        return query(collection(firestore, 'users'), where('uid', 'in', allMemberIds.slice(0, 30)));
-      }
-      return query(collection(firestore, 'users'), where('uid', 'in', allMemberIds));
-  }, [firestore, allMemberIds]);
+  const [usersMap, setUsersMap] = useState<Map<string, UserProfile>>(new Map());
+  const [isUsersLoading, setIsUsersLoading] = useState(false);
 
-  const { data: allUsers, isLoading: isUsersLoading } = useCollection<UserProfile>(usersQuery);
+  useEffect(() => {
+    if (!firestore || allMemberIds.length === 0) {
+        setUsersMap(new Map());
+        setIsUsersLoading(false);
+        return;
+    }
 
-  const usersMap = useMemo(() => {
-      const map = new Map<string, UserProfile>();
-      if (allUsers) {
-          allUsers.forEach(u => map.set(u.uid, u));
-      }
-      return map;
-  }, [allUsers]);
+    setIsUsersLoading(true);
+    const uniqueUserIds = Array.from(new Set(allMemberIds));
+
+    const chunks: string[][] = [];
+    for (let i = 0; i < uniqueUserIds.length; i += 30) {
+        chunks.push(uniqueUserIds.slice(i, i + 30));
+    }
+
+    const usersData = new Map<string, UserProfile>();
+    const initialLoads = new Set<string>();
+
+    const unsubscribes = chunks.map((chunk, index) => {
+        if (chunk.length === 0) return () => {};
+        const q = query(collection(firestore, 'users'), where('uid', 'in', chunk));
+        
+        return onSnapshot(q, (snapshot) => {
+            snapshot.docChanges().forEach(change => {
+                 if (change.type === 'removed') {
+                    usersData.delete(change.doc.id);
+                } else {
+                    usersData.set(change.doc.id, { id: change.doc.id, ...change.doc.data() } as UserProfile);
+                }
+            });
+
+            setUsersMap(new Map(usersData));
+
+            if (!initialLoads.has(String(index))) {
+                initialLoads.add(String(index));
+                if (initialLoads.size === chunks.length) {
+                    setIsUsersLoading(false);
+                }
+            }
+        }, (error) => {
+            console.error(`Error fetching user batch ${index}:`, error);
+            if (!initialLoads.has(String(index))) {
+                initialLoads.add(String(index));
+                if (initialLoads.size === chunks.length) {
+                    setIsUsersLoading(false);
+                }
+            }
+        });
+    });
+
+    return () => {
+        unsubscribes.forEach(unsub => unsub());
+    };
+}, [firestore, allMemberIds]);
+
 
   const activeChatDetails = useMemo(() => {
     if (!activeChat) return null;
