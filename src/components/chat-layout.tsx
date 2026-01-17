@@ -13,7 +13,7 @@ import {
   SidebarInset,
 } from '@/components/ui/sidebar';
 import { signOut } from 'firebase/auth';
-import { useAuth, useFirestore, useUser, useCollection, useMemoFirebase } from '@/firebase';
+import { useAuth, useFirestore, useUser, useCollection, useMemoFirebase, useDoc } from '@/firebase';
 import UserAvatar from '@/components/user-avatar';
 import { LogOut, MessageSquare, Users, Settings } from 'lucide-react';
 import { Button } from './ui/button';
