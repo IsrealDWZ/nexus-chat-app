@@ -29,7 +29,7 @@ export default function ChatView({ chatId, chatType, otherUserId, chatMembers, c
 
     if (!chatId || !chatType) {
         return (
-            <div className="flex h-full flex-col">
+            <div className="flex h-svh flex-col">
                 <ChatHeader type="conversation" chatId="" usersMap={usersMap} isUsersLoading={isUsersLoading} onChatSelect={onChatSelect} />
                 <main className="flex flex-1 items-center justify-center bg-background/70 text-muted-foreground">
                     <div className='text-center'>
@@ -45,7 +45,7 @@ export default function ChatView({ chatId, chatType, otherUserId, chatMembers, c
     const replyingToSender = replyingTo ? usersMap.get(replyingTo.senderId) : null;
 
     return (
-        <div className="flex h-full flex-col">
+        <div className="flex h-svh flex-col">
             <ChatHeader 
                 type={chatType} 
                 chatId={chatId} 
