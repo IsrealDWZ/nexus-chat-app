@@ -8,7 +8,6 @@ import { Input } from '@/components/ui/input';
 import { SendHorizonal, X } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import type { Message, UserProfile } from '@/lib/types';
-import { getConversationKey, encryptMessage } from '@/lib/crypto';
 
 
 interface MessageInputProps {
@@ -34,27 +33,11 @@ export default function MessageInput({ chatId, chatType, otherUserId, disabled, 
     const messageText = message.trim();
     setMessage('');
 
-    let textToSend = messageText;
-
-    if (chatType === 'conversation' && otherUserId) {
-      const key = await getConversationKey(chatId, otherUserId, user, firestore);
-      if (key) {
-        textToSend = await encryptMessage(messageText, key);
-      } else {
-        toast({
-          variant: 'destructive',
-          title: 'Encryption Error',
-          description: 'Could not establish secure channel. Message not sent.',
-        });
-        return;
-      }
-    }
-
     const collectionPath = `${chatType}s/${chatId}/messages`;
     const messagesCollection = collection(firestore, collectionPath);
     
     const newMessage: any = {
-      text: textToSend,
+      text: messageText,
       senderId: user.uid,
       timestamp: serverTimestamp(),
       readBy: [],
@@ -70,7 +53,7 @@ export default function MessageInput({ chatId, chatType, otherUserId, disabled, 
       if (chatType === 'conversation') {
         const conversationRef = doc(firestore, 'conversations', chatId);
         await updateDoc(conversationRef, {
-          lastMessage: '🔒 Encrypted Message',
+          lastMessage: messageText,
           updatedAt: serverTimestamp(),
         });
       }

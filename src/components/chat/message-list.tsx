@@ -13,7 +13,6 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { ScrollArea } from '../ui/scroll-area';
 import type { Message, UserProfile } from '@/lib/types';
-import { getConversationKey, decryptMessage } from '@/lib/crypto';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip';
 
 
@@ -31,58 +30,23 @@ interface MessageBubbleProps {
     sender?: UserProfile;
     chatType: 'conversation' | 'group';
     chatId: string;
-    decryptionKey: CryptoKey | null;
     onReply: (message: Message) => void;
     allMessages: Message[];
     sendersMap: Map<string, UserProfile>;
 }
 
-function MessageBubble({ message, isOwnMessage, sender, chatType, chatId, decryptionKey, onReply, allMessages, sendersMap }: MessageBubbleProps) {
+function MessageBubble({ message, isOwnMessage, sender, chatType, chatId, onReply, allMessages, sendersMap }: MessageBubbleProps) {
     const { user } = useUser();
     const firestore = useFirestore();
     const { toast } = useToast();
     const [popoverOpen, setPopoverOpen] = useState(false);
-    const [decryptedText, setDecryptedText] = useState<string | null>(null);
-    const [decryptedReplyText, setDecryptedReplyText] = useState<string | null>(null);
     const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '🎉', '🤔', '💯', '👏', '🤯'];
-
-    useEffect(() => {
-        if (chatType !== 'conversation') {
-            setDecryptedText(message.text); // For group chats, text is plaintext
-            return;
-        }
-    
-        // From here, we are in a conversation
-        if (!message.text) {
-            setDecryptedText(''); // Handles empty text (e.g. deleted message text)
-            return;
-        }
-    
-        if (decryptionKey) {
-            setDecryptedText(null); // Shows "Decrypting..."
-            decryptMessage(message.text, decryptionKey)
-                .then(setDecryptedText)
-        } else {
-            // This occurs if getConversationKey returned null, likely because other user has no public key.
-            setDecryptedText('Message cannot be displayed. A secure channel could not be established.');
-        }
-    }, [message.text, decryptionKey, chatType]);
 
     const repliedToMessage = useMemo(() => {
         if (!message.replyTo) return null;
         return allMessages.find(m => m.id === message.replyTo);
     }, [message.replyTo, allMessages]);
     
-    useEffect(() => {
-        if (repliedToMessage && repliedToMessage.text && decryptionKey && chatType === 'conversation') {
-            setDecryptedReplyText(null);
-            decryptMessage(repliedToMessage.text, decryptionKey)
-                .then(setDecryptedReplyText)
-        } else if (repliedToMessage) {
-            setDecryptedReplyText(repliedToMessage.text);
-        }
-    }, [repliedToMessage, decryptionKey, chatType]);
-
     const repliedToSender = useMemo(() => {
         if (!repliedToMessage) return null;
         return sendersMap.get(repliedToMessage.senderId);
@@ -179,7 +143,8 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId, decryp
       )
     }
     
-    const textToShow = decryptedText === null ? 'Decrypting...' : decryptedText;
+    const textToShow = message.text;
+    const repliedToTextToShow = repliedToMessage?.text || '...';
 
     return (
       <div className="space-y-1" id={`message-${message.id}`}>
@@ -201,7 +166,7 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId, decryp
                     className="mb-2 block rounded-md bg-black/10 p-2 text-sm"
                 >
                     <p className="font-semibold">{repliedToSender?.displayName}</p>
-                    <p className="truncate opacity-80">{decryptedReplyText || '...'}</p>
+                    <p className="truncate opacity-80">{repliedToTextToShow}</p>
                 </a>
             )}
             <div className="flex items-end gap-2">
@@ -321,19 +286,6 @@ export default function MessageList({ chatId, chatType, otherUserId, onReply, cl
   const { user: currentUser } = useUser();
   const firestore = useFirestore();
   const bottomRef = useRef<HTMLDivElement>(null);
-  const [decryptionKey, setDecryptionKey] = useState<CryptoKey | null>(null);
-
-  useEffect(() => {
-    const fetchKey = async () => {
-        if (chatType === 'conversation' && otherUserId && currentUser && chatId) {
-            const key = await getConversationKey(chatId, otherUserId, currentUser, firestore);
-            setDecryptionKey(key);
-        } else {
-            setDecryptionKey(null);
-        }
-    };
-    fetchKey();
-  }, [chatId, chatType, otherUserId, currentUser, firestore]);
 
   const messagesQuery = useMemoFirebase(() => {
     if (!chatId || !firestore) return null;
@@ -470,7 +422,6 @@ export default function MessageList({ chatId, chatType, otherUserId, onReply, cl
             sender={sendersMap.get(message.senderId)}
             chatType={chatType}
             chatId={chatId}
-            decryptionKey={decryptionKey}
             onReply={onReply}
             allMessages={messages}
             sendersMap={sendersMap}

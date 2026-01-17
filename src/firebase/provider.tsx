@@ -6,7 +6,6 @@ import { Firestore, doc, getDoc, setDoc, serverTimestamp } from 'firebase/firest
 import { Auth, User, onAuthStateChanged } from 'firebase/auth';
 import { FirebaseErrorListener } from '@/components/FirebaseErrorListener'
 import { useRouter, usePathname } from 'next/navigation';
-import { ensureKeyPair } from '@/lib/crypto';
 
 
 interface FirebaseProviderProps {
@@ -107,9 +106,6 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
             // Existing user, update presence.
             await setDoc(userDocRef, { isOnline: true }, { merge: true });
           }
-
-          // Ensure E2EE keys are present for the user.
-          await ensureKeyPair(firebaseUser, firestore);
 
           setUserAuthState({ user: firebaseUser, isUserLoading: false, userError: null });
         } else {
