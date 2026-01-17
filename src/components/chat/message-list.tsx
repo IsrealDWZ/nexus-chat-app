@@ -14,6 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { ScrollArea } from '../ui/scroll-area';
 import type { Message, UserProfile } from '@/lib/types';
 import { getConversationKey, decryptMessage } from '@/lib/crypto';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip';
 
 
 interface MessageListProps {
@@ -61,7 +62,6 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId, decryp
             setDecryptedText(null); // Shows "Decrypting..."
             decryptMessage(message.text, decryptionKey)
                 .then(setDecryptedText)
-                .catch(() => setDecryptedText('Failed to decrypt message.'));
         } else {
             // This occurs if getConversationKey returned null, likely because other user has no public key.
             setDecryptedText('Message cannot be displayed. A secure channel could not be established.');
@@ -78,7 +78,6 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId, decryp
             setDecryptedReplyText(null);
             decryptMessage(repliedToMessage.text, decryptionKey)
                 .then(setDecryptedReplyText)
-                .catch(() => setDecryptedReplyText('Could not load reply.'));
         } else if (repliedToMessage) {
             setDecryptedReplyText(repliedToMessage.text);
         }
@@ -282,21 +281,36 @@ function MessageBubble({ message, isOwnMessage, sender, chatType, chatId, decryp
 
         {message.reactions && Object.keys(message.reactions).length > 0 && (
           <div className={cn("flex gap-1 py-1", isOwnMessage ? "justify-end pr-8" : "justify-start pl-10")}>
-            {Object.entries(message.reactions).map(([emoji, uids]) => (
-              uids.length > 0 && (
-                <button
-                  key={emoji}
-                  onClick={() => handleReaction(emoji)}
-                  className={cn(
-                    "flex items-center gap-1 rounded-full border bg-card px-2 py-0.5 text-xs shadow-sm transition-colors",
-                    uids.includes(user?.uid) ? "bg-primary/20 border-primary" : "hover:bg-accent"
-                  )}
-                >
-                  <span>{emoji}</span>
-                  <span>{uids.length}</span>
-                </button>
-              )
-            ))}
+            {Object.entries(message.reactions).map(([emoji, uids]) => {
+              if (uids.length === 0) return null;
+
+              const reactorNames = uids.map(uid => {
+                  if (uid === user?.uid) return 'You';
+                  return sendersMap.get(uid)?.displayName || 'Unknown User';
+              }).join(', ');
+
+              return (
+                <TooltipProvider key={emoji} delayDuration={100}>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        onClick={() => handleReaction(emoji)}
+                        className={cn(
+                          "flex items-center gap-1 rounded-full border bg-card px-2 py-0.5 text-xs shadow-sm transition-colors",
+                          uids.includes(user?.uid) ? "bg-primary/20 border-primary" : "hover:bg-accent"
+                        )}
+                      >
+                        <span>{emoji}</span>
+                        <span>{uids.length}</span>
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>{reactorNames}</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              );
+            })}
           </div>
         )}
       </div>
